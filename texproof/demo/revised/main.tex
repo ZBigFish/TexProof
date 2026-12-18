@@ -1,0 +1,106 @@
+\documentclass[11pt]{article}
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+
+\newcommand{\method}{Aurora}
+
+\title{Aurora: Structured Notes for Reproducible Reading Groups}
+\author{Example Author}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Reading groups often record questions, decisions, and follow-up tasks in separate notebooks. This toy paper describes \method{}, a compact document template that keeps these notes in one place and makes open questions explicit. We explain the three fields used by the template and show how a short checklist can make a discussion easier to revisit. The example and measurements in this paper are synthetic; they are included only to exercise revision workflows.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Reading group notes are easy to write and surprisingly difficult to revisit. A discussion that feels clear on Friday can look incomplete on Monday, especially when questions, observations, and decisions have been mixed together.
+
+We use a synthetic benchmark with two note-taking styles to make the examples concrete. The benchmark is deliberately small and does not claim to measure research quality. Its purpose is to give the template a shared vocabulary for revision experiments.
+
+Our contributions are:
+\begin{itemize}
+\item a compact note template with three fields;
+\item an explicit distinction between observations and decisions;
+\item a worked example that can be checked by hand.
+\end{itemize}
+
+\section{Method}
+\label{sec:method}
+
+The template has three fields: a question, a decision, and an action. A question opens the discussion, a decision records what the group agreed to, and an action names the person who will follow up. The fields may be empty when a session ends, which is often more honest than inventing consensus.
+
+We summarize the balance between a question and its decision with
+\begin{equation}
+\label{eq:score}
+S = \alpha Q + (1-\alpha) D,
+\end{equation}
+where $Q$ and $D$ are simple completeness indicators and $\alpha$ is a fixed weight. The score is a housekeeping aid, not a measure of paper quality.
+
+An anchor is a short pointer to the page or paragraph being discussed. Anchors make it possible to return to the relevant passage without searching the whole document. A good anchor is specific but shorter than a sentence.
+
+\subsection{Workflow}
+Each session starts with a question that is visible to everyone. During the discussion the scribe adds short observations, and at the end the group chooses one decision and one action. The scribe then reads the note aloud and invites corrections before the note is shared.
+
+\section{Example}
+\label{sec:example}
+
+Table~\ref{tab:roles} summarizes how the three fields are usually filled during a session. The assignment is a convention rather than a requirement: any participant may contribute to any field.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+Field & Writer & Purpose \\
+\midrule
+Question & Facilitator & Start discussion \\
+Decision & Scribe & Record agreement \\
+Action & Volunteer & Assign follow-up \\
+Open issue & Any participant & Keep alternatives visible \\
+\bottomrule
+\end{tabular}
+\caption{Roles and open issues in a reading-group session.}
+\label{tab:roles}
+\end{table}
+
+We also tested the template on a short synthetic session with eight participants. Every participant was able to identify the decision and the owner of the action after reading the note once.
+
+\section{Discussion}
+\label{sec:discussion}
+
+The main benefit of a shared template is not uniformity but predictability. Readers know where to look for the question, the evidence, and the next step. A small amount of structure can therefore reduce the effort of returning to an old note.
+
+A limitation of this toy study is that the sessions were written by the authors rather than collected from real reading groups. We make no claim about how often participants would maintain the template over a semester.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We described a compact template for reading-group notes and illustrated it with a synthetic example. The template separates questions, decisions, and actions while leaving room for open alternatives. We hope the example is useful as a starting point for small teams and as a test fixture for document tools.
+
+\section*{References}
+\begin{thebibliography}{9}
+\bibitem{example2024} Example, A. and Sample, B. A note on reading groups. Synthetic References, 2024.
+\bibitem{example2023} Sample, C. Templates for small teams. Synthetic References, 2023.
+\end{thebibliography}
+
+\appendix
+\section{Session Checklist}
+\label{sec:checklist}
+
+Before closing a session, the scribe checks the following items:
+\begin{enumerate}
+\item each decision has a short justification;
+\item each action has one named owner;
+\item unresolved alternatives are marked as open;
+\item the note is read aloud before it is shared.
+\end{enumerate}
+
+\subsection{Shared uncertainty}
+A note that hides uncertainty is harder to trust. When the group cannot agree on a decision, the template asks the writer to record the open alternatives and the reason the discussion stopped.
+
+\end{document}

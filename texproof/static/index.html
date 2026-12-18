@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#152723">
+  <title>TexProof · LaTeX 论文修订审阅台</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <script defer src="/static/vendor/katex/katex.min.js"></script>
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></symbol>
+    <symbol id="i-printer" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/><path d="M17 11h.01"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.5 2.5 0 1 1 3.8 2.1c-.9.6-1.5 1-1.5 2.1M12 17h.01"/></symbol>
+    <symbol id="i-ai" viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M3.5 5.5A2.5 2.5 0 0 1 6 3h5v17H6a2.5 2.5 0 0 0-2.5 2zM20.5 5.5A2.5 2.5 0 0 0 18 3h-5v17h5a2.5 2.5 0 0 1 2.5 2z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h6"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6.1 8.2A7 7 0 0 1 18.5 11M17.9 15.8A7 7 0 0 1 5.5 13"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h16m0 0-6-6m6 6-6 6"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.7 4.6L18 9.3l-4.3 1.7L12 15.7l-1.7-4.7L6 9.3l4.3-1.7zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M4 7h11m0 0-3-3m3 3-3 3M20 17H9m0 0 3-3m-3 3 3 3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></symbol>
+  </svg>
+
+  <div id="bootSplash" class="boot-splash">
+      <div class="boot-mark">T</div>
+    <div class="boot-name">TexProof</div>
+    <div class="boot-sub">正在整理你的审阅台…</div>
+  </div>
+
+  <div id="app" class="app is-loading">
+    <aside id="rail" class="rail" aria-label="论文与修订版本">
+      <div class="rail-top">
+        <a class="brand" href="/" aria-label="TexProof 首页">
+        <span class="brand-seal">T</span>
+          <span class="brand-copy"><strong>TexProof</strong><small>TEXPROOF</small></span>
+        </a>
+        <button class="rail-close mobile-only icon-btn icon-btn-light" data-close-rail aria-label="关闭版本列表">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+
+      <button id="projectSwitch" class="project-card" type="button" title="切换或导入论文">
+        <span class="project-card-icon"><svg class="icon"><use href="#i-book"></use></svg></span>
+        <span class="project-card-copy">
+          <small>当前论文</small>
+          <strong id="railProjectTitle">选择论文…</strong>
+          <span id="railProjectMeta">本地项目</span>
+        </span>
+        <svg class="icon project-card-chevron"><use href="#i-chevron-down"></use></svg>
+      </button>
+
+      <div class="rail-heading">
+        <span>修订时间线</span>
+        <span id="roundCount" class="rail-count">0 个版本</span>
+      </div>
+      <nav id="timeline" class="timeline" aria-label="修订版本"></nav>
+
+      <button id="addRevisionBtn" class="add-revision" type="button">
+        <span class="add-revision-icon"><svg class="icon"><use href="#i-plus"></use></svg></span>
+        <span><strong>添加修改稿</strong><small>叠加到当前最新版本</small></span>
+      </button>
+      <button id="duplicateRoundBtn" class="copy-revision" type="button">
+        <span class="copy-revision-icon"><svg class="icon"><use href="#i-copy"></use></svg></span>
+        <span><strong>复制最新版继续修订</strong><small>不用上传，在网页里直接改 TeX</small></span>
+      </button>
+      <button id="deleteLatestCopyBtn" class="copy-revision delete-revision" type="button" hidden>
+        <span class="copy-revision-icon"><svg class="icon"><use href="#i-trash"></use></svg></span>
+        <span><strong>删除刚复制的工作副本</strong><small>误触复制时撤销，回到上一版</small></span>
+      </button>
+
+      <div class="rail-spacer"></div>
+
+      <div class="rail-local-note">
+        <span class="local-dot"></span>
+        <p><strong>只在这台电脑上</strong><span>项目路径与设置记在 ~/.texproof；论文快照保存在各项目文件夹的 .texproof 中。</span></p>
+      </div>
+
+      <div class="rail-footer">
+        <button id="importProjectBtn" type="button" class="rail-footer-link">
+          <svg class="icon"><use href="#i-folder"></use></svg>打开项目文件夹
+        </button>
+        <button id="helpBtn" type="button" class="rail-footer-icon" aria-label="使用说明与快捷键" title="使用说明与快捷键">
+          <svg class="icon"><use href="#i-help"></use></svg>
+        </button>
+        <button id="aiSettingsBtn" type="button" class="rail-footer-icon" aria-label="AI 设置" title="AI 设置">
+          <svg class="icon"><use href="#i-settings"></use></svg>
+        </button>
+      </div>
+    </aside>
+
+    <div id="railBackdrop" class="backdrop mobile-backdrop" data-close-rail></div>
+
+    <main class="stage">
+      <header class="topbar">
+        <div class="topbar-row topbar-primary">
+          <div class="topbar-location">
+            <button class="icon-btn mobile-only" id="openRailBtn" type="button" aria-label="打开版本列表">
+              <svg class="icon"><use href="#i-menu"></use></svg>
+            </button>
+            <div class="location-copy">
+              <span id="topProject">TexProof 审阅台</span>
+              <span class="location-slash">/</span>
+              <span id="topRound">尚未载入</span>
+            </div>
+          </div>
+          <div class="top-actions">
+            <div class="menu-wrap">
+              <button id="exportBtn" class="btn btn-quiet" type="button" aria-haspopup="menu" aria-expanded="false">
+                <svg class="icon"><use href="#i-download"></use></svg><span>导出</span><svg class="icon icon-tiny"><use href="#i-chevron-down"></use></svg>
+              </button>
+              <div id="exportMenu" class="popover-menu" role="menu" hidden>
+                <a id="exportTexLink" class="menu-item" role="menuitem" href="#">
+                  <svg class="icon"><use href="#i-file"></use></svg><span><strong>下载本轮 LaTeX 稿</strong><small>主文件 .tex 原样保存</small></span>
+                </a>
+                <a id="exportZipLink" class="menu-item" role="menuitem" href="#">
+                  <svg class="icon"><use href="#i-folder"></use></svg><span><strong>下载完整项目</strong><small>含图片、参考文献与源码的 ZIP</small></span>
+                </a>
+                <button id="exportJsonBtn" class="menu-item" role="menuitem" type="button">
+                  <svg class="icon"><use href="#i-layers"></use></svg><span><strong>下载审阅数据</strong><small>可留存的逐处修订 JSON</small></span>
+                </button>
+                <div class="menu-divider"></div>
+                <button id="exportPrintBtn" class="menu-item" role="menuitem" type="button">
+                  <svg class="icon"><use href="#i-printer"></use></svg><span><strong>打印 / 存为 PDF</strong><small>按当前显示范围输出审阅稿</small></span>
+                </button>
+              </div>
+            </div>
+            <button id="printBtn" class="icon-btn" type="button" aria-label="打印审阅稿" title="打印审阅稿">
+              <svg class="icon"><use href="#i-printer"></use></svg>
+            </button>
+            <button id="openRightBtn" class="icon-btn mobile-only" type="button" aria-label="打开修订清单" title="修订清单">
+              <svg class="icon"><use href="#i-sidebar"></use></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="topbar-row topbar-secondary">
+          <div class="view-tabs" role="tablist" aria-label="审阅方式">
+            <button class="view-tab is-active" data-tab="review" type="button" role="tab" aria-selected="true">
+              <svg class="icon"><use href="#i-file"></use></svg>行内审阅
+            </button>
+            <button class="view-tab" data-tab="proof" type="button" role="tab" aria-selected="false">
+              <svg class="icon"><use href="#i-printer"></use></svg>PDF 校样
+            </button>
+          </div>
+          <div class="secondary-right">
+            <div class="scope-switch" role="group" aria-label="比较范围">
+              <button type="button" data-scope="previous" class="is-active">较上一轮</button>
+              <button type="button" data-scope="cumulative">对照原稿</button>
+            </div>
+            <div class="change-nav" aria-label="逐处导航">
+              <button id="prevChangeBtn" type="button" class="icon-btn icon-btn-small" aria-label="上一处修订" title="上一处修订（K）">
+                <svg class="icon"><use href="#i-chevron-left"></use></svg>
+              </button>
+              <span id="changePosition" class="change-position">00 / 00</span>
+              <button id="nextChangeBtn" type="button" class="icon-btn icon-btn-small" aria-label="下一处修订" title="下一处修订（J）">
+                <svg class="icon"><use href="#i-chevron-right"></use></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="stage-scroll" id="stageScroll">
+        <section id="reviewPane" class="pane review-pane" aria-label="行内审阅">
+          <div id="reviewLoading" class="review-loading" hidden>
+            <div class="loading-paper">
+              <div class="skeleton sk-kicker"></div>
+              <div class="skeleton sk-title"></div>
+              <div class="skeleton sk-title sk-title-short"></div>
+              <div class="skeleton sk-line"></div>
+              <div class="skeleton sk-line"></div>
+              <div class="skeleton sk-line sk-line-mid"></div>
+              <div class="skeleton sk-gap"></div>
+              <div class="skeleton sk-line"></div>
+              <div class="skeleton sk-line"></div>
+              <div class="skeleton sk-line sk-line-short"></div>
+            </div>
+            <p><span class="spinner"></span>正在逐块比对并整理修订…</p>
+          </div>
+
+          <div id="reviewContent" class="review-content">
+            <section class="review-tray" aria-label="本轮审阅摘要">
+              <div class="tray-copy">
+                <span class="eyebrow">REVIEW SUMMARY <i></i> 审阅摘要</span>
+                <h2 id="summaryTitle">正在准备审阅…</h2>
+                <p id="summarySubline" class="summary-subline"></p>
+              </div>
+              <div class="tray-stats" id="trayStats"></div>
+              <div class="tray-controls">
+                <div class="display-switch" role="group" aria-label="显示版本">
+                  <button type="button" data-mode="markup" class="is-active">修订标记</button>
+                  <button type="button" data-mode="revised">修订后</button>
+                  <button type="button" data-mode="original">原稿</button>
+                  <button type="button" data-mode="source" class="mode-source">修订后tex</button>
+                </div>
+                <label class="focus-switch" title="只保留改动块及其所在小节（F）">
+                  <input type="checkbox" id="focusToggle">
+                  <span class="focus-track"><span></span></span>
+                  <span>只看改动</span>
+                </label>
+              </div>
+            </section>
+
+            <div id="paperNotice" class="paper-notice" hidden></div>
+            <div class="paper-wrap">
+              <section id="sourceEditor" class="source-editor" hidden aria-label="修订后 TeX 源码编辑器">
+                <div class="source-editor-head">
+                  <div>
+                    <span class="eyebrow">SOURCE WORKBENCH <i></i> 修订后 TeX</span>
+                    <h2>直接修改这一版的 LaTeX 源码</h2>
+                    <p id="sourceEditorSub">修改只写入这一轮的工作副本；旧版本不会改变。</p>
+                  </div>
+                  <span id="sourceAccessPill" class="source-access-pill">可编辑工作副本</span>
+                </div>
+                <div class="source-toolbar">
+                  <div class="source-file-tab"><span class="source-file-dot"></span><span id="sourceFileLabel">main.tex</span></div>
+                  <div id="sourceSaveStatus" class="source-save-status" role="status" aria-live="polite"><span class="status-dot"></span><span id="sourceSaveStatusText">正在载入…</span></div>
+                  <button id="saveSourceBtn" type="button" class="source-save-btn">保存 <kbd>Ctrl S</kbd></button>
+                </div>
+                <div id="sourceReadonlyNotice" class="source-readonly-notice" hidden>
+                  <span class="source-readonly-icon"><svg class="icon"><use href="#i-info"></use></svg></span>
+                  <div><strong id="sourceReadonlyTitle">这一版为只读</strong><span id="sourceReadonlyText"></span></div>
+                  <button id="sourceCopyBtn" type="button" class="btn btn-outline source-copy-btn">复制最新版继续修订</button>
+                </div>
+                <div class="source-editor-body">
+                  <div id="sourceLineNumbers" class="source-line-numbers" aria-hidden="true"><div id="sourceLineNumbersInner" class="source-line-numbers-inner"></div></div>
+                  <textarea id="sourceTextarea" class="source-textarea" wrap="soft" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="修订后 LaTeX 源码"></textarea>
+                </div>
+                <div class="source-editor-foot">
+                  <span id="sourceEditorHint">修改会在停止输入后自动保存到这一轮的 main.tex；旧版本保持不变。</span>
+                  <span id="sourceEditorMeta">0 行 · 0 字符</span>
+                </div>
+              </section>
+              <article id="paper" class="paper" aria-label="论文审阅稿" data-mode="markup"></article>
+            </div>
+            <footer class="stage-footer">
+              <span>TexProof</span><span class="footer-dot"></span><span>保留 LaTeX 源码，差异可回溯到原稿与修订稿</span>
+            </footer>
+          </div>
+
+          <section id="welcomeState" class="welcome-state" hidden>
+            <div class="welcome-mark">T</div>
+            <span class="eyebrow">LOCAL FIRST <i></i> 本地优先</span>
+            <h1>指定项目与原稿，<br>让每一处润色都看得见。</h1>
+            <p>TexProof 不会自动载入某篇论文，也不需要先上传稿件。请先指定<strong>项目文件夹</strong>（用来保存 <code>.texproof</code> 快照），再指定存放最初版本的<strong>原稿文件夹</strong>；如果原稿就在项目文件夹里，勾选「项目文件夹就是原稿文件夹」。新建版本可以选另一个文件夹，也可以在网页内复制修订。</p>
+            <div class="welcome-actions">
+              <button type="button" class="btn btn-accent btn-large" data-open-new-project>
+                <svg class="icon"><use href="#i-folder"></use></svg>选择项目文件夹
+              </button>
+              <button type="button" class="btn btn-outline btn-large" id="welcomeHelpBtn">
+                <svg class="icon"><use href="#i-help"></use></svg>先看看怎么用
+              </button>
+            </div>
+            <div class="welcome-steps">
+              <div><span>01</span><strong>指定项目与原稿文件夹</strong><small>两者相同也可以，勾选对应的选项</small></div>
+              <div><span>02</span><strong>添加或复制新版本</strong><small>从另一个文件夹导入，或在网页内修订</small></div>
+              <div><span>03</span><strong>沿着标记审阅</strong><small>跳转、切换视图，再导出或打印</small></div>
+            </div>
+          </section>
+        </section>
+
+        <section id="proofPane" class="pane proof-pane" aria-label="PDF 校样" hidden>
+          <div class="proof-head">
+            <div>
+              <span class="eyebrow">TYPESET PROOF <i></i> 真实排版</span>
+              <h2>把修订放回论文里，再确认一遍。</h2>
+              <p>使用本机 TeX Live 编译当前稿件；标记版由 latexdiff 生成，绿色下划线是新增、红色删除线是删去。</p>
+            </div>
+            <div class="proof-variant-switch" role="group" aria-label="校样类型">
+              <button type="button" data-proof-kind="diff">修订标记版</button>
+              <button type="button" data-proof-kind="current">修订稿</button>
+              <button type="button" data-proof-kind="base">原稿</button>
+            </div>
+          </div>
+          <div id="proofState" class="proof-state" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+
+    <aside id="rightbar" class="rightbar" aria-label="修订导航">
+      <div class="right-head">
+        <div class="right-tabs" role="tablist" aria-label="审阅导航">
+          <button type="button" class="right-tab is-active" data-right-tab="changes" role="tab" aria-selected="true">
+            修订清单<span id="changeCountBadge" class="count-badge">0</span>
+          </button>
+          <button type="button" class="right-tab" data-right-tab="outline" role="tab" aria-selected="false">章节目录</button>
+        </div>
+        <button class="icon-btn mobile-only" data-close-right type="button" aria-label="关闭修订导航">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+      <div id="assetNotice" class="asset-notice" hidden></div>
+      <div id="changePanel" class="right-panel">
+        <div class="change-list" id="changeList"></div>
+      </div>
+      <div id="outlinePanel" class="right-panel" hidden>
+        <div class="outline-intro"><span>本稿目录</span><small>点击章节即可跳转</small></div>
+        <nav id="outlineList" class="outline-list" aria-label="文章目录"></nav>
+      </div>
+      <div class="right-tip">
+        <span class="keycap">J</span><span class="keycap">K</span>
+        <span>在修订之间前进、后退</span>
+        <button type="button" id="helpBtnSide" aria-label="查看全部快捷键" title="查看全部快捷键">
+          <svg class="icon"><use href="#i-help"></use></svg>
+        </button>
+      </div>
+    </aside>
+    <div id="rightBackdrop" class="backdrop mobile-backdrop" data-close-right></div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- 项目库 -->
+  <div id="projectModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="projectModal"></div>
+    <section class="modal project-modal" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="projectModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span class="eyebrow">LIBRARY <i></i> 论文库</span>
+      <h2 id="projectModalTitle">选择一篇论文，继续审阅</h2>
+      <p class="modal-lead">每篇论文都有自己的项目文件夹和 <code>.texproof</code> 快照；用户目录下只保存全局配置和项目路径登记。</p>
+      <div id="projectList" class="project-list"></div>
+      <div class="modal-actions modal-actions-split">
+        <button id="newProjectBtn" type="button" class="btn btn-accent">
+          <svg class="icon"><use href="#i-plus"></use></svg>新建 / 打开项目文件夹
+        </button>
+        <button type="button" class="btn btn-quiet" data-close-modal="projectModal">关闭</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 导入原稿 / 添加修改稿 -->
+  <div id="uploadModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="uploadModal"></div>
+    <section class="modal upload-modal" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="uploadModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span id="uploadKicker" class="eyebrow">NEW PROJECT <i></i> 新建项目</span>
+      <h2 id="uploadTitle">选择原稿与修改稿</h2>
+      <p id="uploadDesc" class="modal-lead">分别选择原稿和修改稿所在的文件夹，TexProof 会立即把两版对齐并打开审阅。</p>
+      <form id="uploadForm" novalidate>
+        <label id="projectTitleField" class="field">
+          <span>论文项目名称 <small>可留空，默认采用论文标题</small></span>
+          <input id="projectTitleInput" type="text" maxlength="120" autocomplete="off" placeholder="例如：我的论文项目">
+        </label>
+
+        <div id="newProjectPickers" class="pair-pickers" hidden>
+          <article class="source-card" id="originalCard">
+            <div class="source-card-head">
+              <span class="source-step">01</span>
+              <div class="source-card-title"><strong>原稿</strong><span>本次对照的起点版本</span></div>
+              <span class="source-status" id="originalStatus">待选择</span>
+            </div>
+            <div class="source-card-body">
+              <span class="source-card-icon"><svg class="icon"><use href="#i-folder"></use></svg></span>
+              <div class="source-card-copy">
+                <strong id="originalHeadline">选择原稿所在文件夹</strong>
+                <span>包含 <code>main.tex</code>；建议连图片与 <code>.bib</code> 一起选择</span>
+              </div>
+            </div>
+            <div class="source-card-actions">
+              <button id="originalFolderBtn" type="button" class="btn btn-outline">选择文件夹</button>
+              <button id="originalFilesBtn" type="button" class="text-link">只选源码文件</button>
+            </div>
+            <div class="source-card-foot">
+              <span id="originalMeta" class="source-meta">尚未选择</span>
+              <button id="originalClearBtn" type="button" class="text-link" hidden>清除</button>
+            </div>
+            <input id="originalFolderInput" type="file" webkitdirectory directory multiple hidden>
+            <input id="originalFilesInput" type="file" accept=".tex,.bib,.bst,.cls,.sty,.def" multiple hidden>
+          </article>
+
+          <div class="pair-arrow" aria-hidden="true">→</div>
+
+          <article class="source-card" id="revisedCard">
+            <div class="source-card-head">
+              <span class="source-step">02</span>
+              <div class="source-card-title"><strong>修改稿</strong><span>这一轮润色后的版本</span></div>
+              <span class="source-status" id="revisedStatus">待选择</span>
+            </div>
+            <div class="source-card-body">
+              <span class="source-card-icon"><svg class="icon"><use href="#i-folder"></use></svg></span>
+              <div class="source-card-copy">
+                <strong id="revisedHeadline">选择修改稿所在文件夹</strong>
+                <span>可整夹选择，也可只选改过的 <code>main.tex</code>；未选文件沿用原稿</span>
+              </div>
+            </div>
+            <div class="source-card-actions">
+              <button id="revisedFolderBtn" type="button" class="btn btn-outline">选择文件夹</button>
+              <button id="revisedFilesBtn" type="button" class="text-link">只选源码文件</button>
+            </div>
+            <div class="source-card-foot">
+              <span id="revisedMeta" class="source-meta">尚未选择</span>
+              <button id="revisedClearBtn" type="button" class="text-link" hidden>清除</button>
+            </div>
+            <input id="revisedFolderInput" type="file" webkitdirectory directory multiple hidden>
+            <input id="revisedFilesInput" type="file" accept=".tex,.bib,.bst,.cls,.sty,.def" multiple hidden>
+          </article>
+        </div>
+        <p id="pairTip" class="pair-tip" hidden>两版都会保存为独立版本；之后每一轮润色，仍可点左侧「添加修改稿」继续叠加。</p>
+
+        <div id="singlePickerWrap" hidden>
+          <div class="pick-zone" id="pickZone">
+            <div class="pick-art" aria-hidden="true">
+              <svg class="icon"><use href="#i-folder"></use></svg>
+              <span class="pick-art-plus"><svg class="icon"><use href="#i-plus"></use></svg></span>
+            </div>
+            <div class="pick-copy">
+              <strong id="pickHeadline">点击选择修改稿文件夹</strong>
+              <span id="pickHint">选中的文件会覆盖上一版同名文件；未选中的图片等文件沿用上一版。</span>
+            </div>
+            <button id="pickFolderBtn" type="button" class="btn btn-accent">选择文件夹</button>
+            <input id="folderInput" type="file" webkitdirectory directory multiple hidden>
+            <input id="filesInput" type="file" accept=".tex,.bib,.bst,.cls,.sty,.def" multiple hidden>
+          </div>
+          <div class="pick-alt">
+            <span>也可以</span>
+            <button id="pickFilesBtn" type="button" class="text-link">只选择 <code>.tex</code> 等源码文件</button>
+            <span class="pick-alt-note" id="pickAltNote">只上传改动过的 main.tex 也可以，其余文件沿用上一版</span>
+          </div>
+
+          <div id="pickSummary" class="pick-summary" hidden>
+            <div class="pick-summary-head">
+              <span class="pick-summary-icon"><svg class="icon"><use href="#i-check"></use></svg></span>
+              <div><strong id="pickSummaryTitle">已选择 0 个文件</strong><small id="pickSummaryMeta"></small></div>
+              <button id="clearPickBtn" class="text-link" type="button">重新选择</button>
+            </div>
+            <ul id="pickFileList" class="pick-file-list"></ul>
+          </div>
+        </div>
+
+        <div id="revisionFields" class="field-grid">
+          <label class="field">
+            <span>本轮名称 <small>可修改，留空自动命名</small></span>
+            <input id="roundLabelInput" type="text" maxlength="60" autocomplete="off" placeholder="例如：第二轮润色">
+          </label>
+          <label class="field">
+            <span>修订备注 <small>可选</small></span>
+            <input id="roundNoteInput" type="text" maxlength="300" autocomplete="off" placeholder="例如：压缩引言、补强图注">
+          </label>
+        </div>
+        <div id="baselineOnlyRow" class="baseline-only-row" hidden>
+          <span>只想先保存原稿？</span>
+          <button id="baselineOnlyBtn" type="button" class="text-link">只导入原稿，稍后再添加修改稿</button>
+        </div>
+
+        <div id="uploadError" class="form-error" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-quiet" data-close-modal="uploadModal">取消</button>
+          <button id="uploadSubmit" type="submit" class="btn btn-accent" disabled>
+            <span class="btn-label">开始审阅</span><span class="btn-spinner spinner" hidden></span>
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- 按文件夹打开 / 创建项目 -->
+  <div id="folderProjectModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="folderProjectModal"></div>
+    <section class="modal folder-project-modal" role="dialog" aria-modal="true" aria-labelledby="folderProjectTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="folderProjectModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span class="eyebrow">PROJECT FOLDER <i></i> 项目文件夹</span>
+      <h2 id="folderProjectTitle">指定一个项目文件夹，长期接着用。</h2>
+      <p class="modal-lead">先指定一个<strong>项目文件夹</strong>（用来存放隐藏的 <code>.texproof</code> 快照和会话），再指定<strong>原稿文件夹</strong>。原稿可能直接放在项目文件夹里，也可能保存在另一个目录；如果两者是同一个文件夹，请勾选下方的特殊选项。路径记在用户目录的 <code>~/.texproof</code>，原稿和项目文件夹外层文件都不会被改动。</p>
+      <form id="folderProjectForm" novalidate>
+        <label class="field">
+          <span>项目名称 <small>可留空，默认采用论文标题</small></span>
+          <input id="folderProjectTitleInput" type="text" maxlength="120" autocomplete="off" placeholder="例如：我的论文项目">
+        </label>
+        <label class="field folder-path-field">
+          <span>项目文件夹路径 <small>TexProof 会在这里创建 .texproof；可以是空文件夹</small></span>
+          <div class="folder-path-row">
+            <input id="folderProjectPath" type="text" autocomplete="off" spellcheck="false" placeholder="例如：D:\Papers\MyPaper-Project">
+            <button id="browseProjectFolderBtn" type="button" class="btn btn-outline">浏览…</button>
+          </div>
+        </label>
+        <label class="ai-check-row folder-same-row">
+          <input id="folderOriginalSame" type="checkbox">
+          <span><strong>项目文件夹就是原稿文件夹</strong><small>原稿的 main.tex、图片、.bib 直接放在项目文件夹中，不需要再指定另一个原稿路径。</small></span>
+        </label>
+        <label class="field folder-path-field">
+          <span>原稿文件夹路径 <small>存放最初版本 main.tex 的目录；会复制为「原稿」快照</small></span>
+          <div class="folder-path-row">
+            <input id="folderOriginalPath" type="text" autocomplete="off" spellcheck="false" placeholder="例如：D:\Papers\MyPaper-v1">
+            <button id="browseOriginalFolderBtn" type="button" class="btn btn-outline">浏览…</button>
+          </div>
+        </label>
+        <p class="folder-path-hint">项目文件夹可以移动；下次在这里重新选择它，TexProof 会打开其中已有的修订时间线。如果项目文件夹里已有项目的 <code>.texproof</code>，会直接打开已有项目，不再读取下面的原稿路径。原稿文件夹本身只读，不会写入任何文件。</p>
+        <div id="folderProjectError" class="form-error" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-quiet" data-close-modal="folderProjectModal">取消</button>
+          <button id="folderProjectSubmit" type="submit" class="btn btn-accent">
+            <span class="btn-label">打开 / 创建项目</span><span class="btn-spinner spinner" hidden></span>
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- 从文件夹添加新版本 -->
+  <div id="folderRevisionModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="folderRevisionModal"></div>
+    <section class="modal folder-revision-modal" role="dialog" aria-modal="true" aria-labelledby="folderRevisionTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="folderRevisionModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span class="eyebrow">NEW VERSION <i></i> 添加新版本</span>
+      <h2 id="folderRevisionTitle">把这个文件夹保存为新版本。</h2>
+      <p id="folderRevisionLead" class="modal-lead">选择修改稿所在的文件夹。TexProof 会把其中的文件叠加到上一版之后，复制进项目的 <code>.texproof</code> 中作为新版本；原文件夹不会被改动。也可以直接选择同一个项目文件夹，读取你已在外部编辑并保存的稿件。</p>
+      <form id="folderRevisionForm" novalidate>
+        <label class="field folder-path-field">
+          <span>修改稿文件夹路径 <small>只需包含改动过的文件，也可以选择完整的版本文件夹</small></span>
+          <div class="folder-path-row">
+            <input id="folderRevisionPath" type="text" autocomplete="off" spellcheck="false" placeholder="例如：D:\Papers\MyPaper-v2">
+            <button id="browseRevisionFolderBtn" type="button" class="btn btn-outline">浏览…</button>
+          </div>
+        </label>
+        <div class="field-grid">
+          <label class="field">
+            <span>本轮名称 <small>可留空，自动命名为「第 N 轮修订」</small></span>
+            <input id="folderRevisionLabel" type="text" maxlength="60" autocomplete="off" placeholder="例如：第二轮润色">
+          </label>
+          <label class="field">
+            <span>修订备注 <small>可选</small></span>
+            <input id="folderRevisionNote" type="text" maxlength="300" autocomplete="off" placeholder="例如：精炼引言、更新图 3">
+          </label>
+        </div>
+        <p class="folder-path-hint">选中文件会替换上一版中的同名文件；未选中的图片、参考文献等沿用上一版。若选择的是当前项目文件夹，则读取你外部编辑后的稿件。</p>
+        <div id="folderRevisionError" class="form-error" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-quiet" data-close-modal="folderRevisionModal">取消</button>
+          <button id="folderRevisionSubmit" type="submit" class="btn btn-accent">
+            <span class="btn-label">添加为新版本</span><span class="btn-spinner spinner" hidden></span>
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- AI 设置 -->
+  <div id="aiSettingsModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="aiSettingsModal"></div>
+    <section class="modal ai-settings-modal" role="dialog" aria-modal="true" aria-labelledby="aiSettingsTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="aiSettingsModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span class="eyebrow">AI SETTINGS <i></i> 模型接口</span>
+      <h2 id="aiSettingsTitle">把润色能力接到你的模型。</h2>
+      <p class="modal-lead">API Key 只保存在这台电脑的用户目录 <code>.texproof</code> 全局配置中，不会显示在页面上或发送给浏览器。支持 OpenAI 兼容接口和 Anthropic Messages（DeepSeek 官方）两种协议；没有配置时，正文上的 AI 操作会保持灰色不可用。</p>
+      <form id="aiSettingsForm" novalidate>
+        <div class="ai-provider-row">
+          <span>常用预设</span>
+          <button id="aiOfficialPresetBtn" type="button" class="text-link">填入 DeepSeek 官方预设</button>
+          <button id="aiLocalPresetBtn" type="button" class="text-link">本机兼容接口</button>
+        </div>
+        <label class="field ai-protocol-field">
+          <span>接口协议 <small>当前内置两种调用协议；如不确定，优先用对应预设</small></span>
+          <select id="aiProtocolSelect">
+            <option value="anthropic">Anthropic Messages（DeepSeek 官方 /anthropic）</option>
+            <option value="openai">OpenAI 兼容 Chat Completions</option>
+          </select>
+        </label>
+        <div class="ai-settings-grid">
+          <label class="field">
+            <span>API 地址 <small>填到根地址或 /anthropic；程序按协议拼接 /chat/completions 或 /v1/messages</small></span>
+            <input id="aiBaseUrlInput" type="text" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com">
+          </label>
+          <label class="field">
+            <span>模型名称 <small>按接口提供方的模型 ID 填写</small></span>
+            <input id="aiModelInput" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-flash">
+          </label>
+          <label class="field">
+            <span>API Key <small id="aiApiKeyHint"></small></span>
+            <input id="aiApiKeyInput" type="password" autocomplete="new-password" spellcheck="false" placeholder="sk-…（留空则保留已保存的 Key）">
+          </label>
+          <label class="field">
+            <span>思考档位 <small>作为 reasoning_effort 发送；“不指定”则不发送</small></span>
+            <select id="aiEffortSelect">
+              <option value="off">关闭 · off</option>
+              <option value="low">低 · low</option>
+              <option value="medium">中 · medium</option>
+              <option value="high" selected>高（官方 DeepSeek 的中档）· high</option>
+              <option value="xhigh">很高 · xhigh</option>
+              <option value="max">最高 · max</option>
+              <option value="">不指定 / 接口默认</option>
+            </select>
+          </label>
+        </div>
+        <p class="ai-settings-hint">DeepSeek 官方 Messages 协议使用 x-api-key 与 output_config.effort（支持 off / low / high / max）；OpenAI 兼容协议发送 reasoning_effort。不同接口接受的档位不同，填好后请先点「测试连接」。内容只会发送给你填写的 API 地址。</p>
+        <div id="aiSettingsStatus" class="ai-settings-status" role="status" hidden></div>
+        <div class="ai-card-automation">
+          <div class="ai-card-automation-head">
+            <span class="eyebrow">AUTOMATION</span>
+            <h3>论文背景卡自动化</h3>
+          </div>
+          <label class="ai-check-row">
+            <input id="autoCardCreateToggle" type="checkbox">
+            <span><strong>创建项目后自动生成论文背景卡</strong><small>需要已经配置可用的 AI 接口；首次生成会调用一次模型，用量计入该项目。</small></span>
+          </label>
+          <label class="field ai-card-interval">
+            <span>自动更新已有背景卡的频率 <small>默认每个新版本；普通“重新生成”按钮仍可随时手动刷新</small></span>
+            <select id="cardUpdateIntervalSelect">
+              <option value="0">不自动更新</option>
+              <option value="1" selected>每个新版本（默认）</option>
+              <option value="2">每 2 个新版本</option>
+              <option value="3">每 3 个新版本</option>
+              <option value="5">每 5 个新版本</option>
+              <option value="10">每 10 个新版本</option>
+            </select>
+          </label>
+          <p class="ai-card-automation-note">自动更新只作用于已经存在的论文卡，并且论文内容相对卡片生成时发生变化才调用模型；新版本由「复制最新版继续修订」或「添加修改稿」产生。自动生成/更新的费用会记入当次版本。</p>
+        </div>
+        <div id="aiCardPanel" class="ai-card-panel" hidden>
+          <div class="ai-card-head">
+            <div>
+              <span class="eyebrow">PAPER CARD</span>
+              <h3>当前论文背景卡</h3>
+            </div>
+            <button id="aiCardRefreshBtn" type="button" class="btn btn-outline btn-small">重新生成</button>
+          </div>
+          <p class="ai-card-note">每次局部润色只发送这张背景卡 + 目标附近的小段上下文。可在上方设置自动生成与按版本更新；标题、摘要、贡献列表或章节结构变化后的首次使用也会自动刷新，也可随时手动重新生成。</p>
+          <p id="aiCardText" class="ai-card-text">尚未生成。第一次使用润色时会自动生成。</p>
+        </div>
+        <div class="modal-actions ai-settings-actions">
+          <button id="aiClearKeyBtn" type="button" class="btn btn-quiet">清除已保存的密钥</button>
+          <span class="ai-settings-actions-spacer"></span>
+          <button type="button" class="btn btn-quiet" data-close-modal="aiSettingsModal">取消</button>
+          <button id="aiTestBtn" type="button" class="btn btn-outline">测试连接</button>
+          <button id="aiSaveBtn" type="submit" class="btn btn-accent">保存设置</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- AI 润色建议抽屉 -->
+  <div id="aiDrawerLayer" class="ai-drawer-layer" hidden>
+    <div class="ai-drawer-backdrop" data-ai-close></div>
+    <aside class="ai-drawer" role="dialog" aria-modal="true" aria-labelledby="aiDrawerTitle">
+      <header class="ai-drawer-head">
+        <div>
+          <span class="eyebrow">AI EDITOR <i></i> 预览后应用</span>
+          <h2 id="aiDrawerTitle">AI 润色</h2>
+        </div>
+        <button type="button" class="icon-btn" data-ai-close aria-label="关闭 AI 润色">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </header>
+      <div id="aiDrawerBody" class="ai-drawer-body"></div>
+    </aside>
+  </div>
+
+  <!-- 正文上的 AI 上下文菜单 -->
+  <div id="aiContextMenu" class="ai-context-menu" role="menu" aria-label="AI 润色操作" hidden></div>
+
+  <!-- 使用说明 -->
+  <div id="helpModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="helpModal"></div>
+    <section class="modal help-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="helpModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span class="eyebrow">FIELD GUIDE <i></i> 使用说明</span>
+      <h2 id="helpTitle">像审阅一份清样那样，读完每一轮修改。</h2>
+      <div class="help-grid">
+        <section class="help-card">
+          <span class="help-number">01</span>
+          <h3>建立修订时间线</h3>
+          <p>第一次点「选择论文文件夹」，先指定<strong>项目文件夹</strong>（保存 <code>.texproof</code> 快照），再指定存放最初版本的<strong>原稿文件夹</strong>。如果原稿就放在项目文件夹里，勾选「项目文件夹就是原稿文件夹」；否则要另外选择原稿目录。之后每次改完，可以点「添加修改稿」指定一个新的版本文件夹，也可以点「复制最新版继续修订」在网页内直接改。每个新版本都会复制到项目的 <code>.texproof</code> 中，重启后仍能继续。完成的论文可在论文库里「归档」收起，归档不会删除任何版本。</p>
+        </section>
+        <section class="help-card">
+          <span class="help-number">02</span>
+          <h3>看懂审阅视图</h3>
+          <div class="legend-list">
+            <div><span class="legend-swatch swatch-ins">新增</span><span>绿色下划线：这一轮加入的内容</span></div>
+            <div><span class="legend-swatch swatch-del">删去</span><span>红色删除线：这一轮拿掉的内容</span></div>
+            <div><span class="legend-swatch swatch-move">移动</span><span>紫色：整块换了位置；仍可点回原位置</span></div>
+          </div>
+          <p>顶部「修订后 / 原稿」可暂时收起标记，分别只看新版或旧版；「修订后tex」用于查看和编辑这一版的 LaTeX 源码。四个视图来回切换会保持同一处阅读位置，不会自动回到第一页。</p>
+        </section>
+        <section class="help-card">
+          <span class="help-number">03</span>
+          <h3>逐处跳转，不漏掉一处</h3>
+          <p>右侧「修订清单」按正文顺序列出全部改动；点击卡片或边栏的编号即可定位。遇到图表移动时，原位置和目标位置都会留下线索。</p>
+        </section>
+        <section class="help-card">
+          <span class="help-number">04</span>
+          <h3>在真实排版里再核对</h3>
+          <p>切到「PDF 校样」会调用本机 TeX Live 编译；「修订标记版」由 latexdiff 生成。更复杂的表格移动、公式改动，以行内审阅的显示为准。</p>
+        </section>
+        <section class="help-card">
+          <span class="help-number">05</span>
+          <h3>不重新准备文件，直接改 TeX</h3>
+          <p>点左侧「复制最新版继续修订」，会创建一个新的最新工作副本。切到顶部「修订后tex」，即可直接修改这一版的 <code>main.tex</code>；源码会自动折行，行号与折行对齐。停止输入约一秒后自动保存，也可以按 <code>Ctrl+S</code>。若误触复制，可点左栏「删除刚复制的工作副本」确认撤销。文件夹导入的版本和历史快照保持只读，不会被覆盖。</p>
+        </section>
+        <section class="help-card">
+          <span class="help-number">06</span>
+          <h3>让 AI 先给建议，再由你确认</h3>
+          <p>点左下角齿轮打开「AI 设置」，填写 API、模型和思考档位；没配置时正文菜单里的润色项会保持灰色。在修订标记中单击当前文字，或拖选一段文字，菜单里可选「换词」「润色该句」「润色该段」「自定义所选」或「转到 TeX 编辑」。AI 只会给出预览，必须点「应用」才写回最新一轮的 <code>main.tex</code>；句/段/自定义还可以在预览中继续输入要求反复修改。同一轮、同一位置、同一功能的重新生成/继续修改会沿用同一段会话；每次生成后预览底部会列出本次、当前版本和全论文的 token、缓存命中与官网价估算。</p>
+        </section>
+      </div>
+      <div class="shortcut-table" aria-label="键盘快捷键">
+        <div><kbd>J</kbd> 下一处修订</div>
+        <div><kbd>K</kbd> 上一处修订</div>
+        <div><kbd>F</kbd> 只看改动</div>
+        <div><kbd>Ctrl S</kbd> 立即保存源码</div>
+        <div><kbd>?</kbd> 打开本说明</div>
+        <div><kbd>Esc</kbd> 关闭弹层</div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-accent" data-close-modal="helpModal">开始审阅</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 附属文件变化 -->
+  <div id="assetModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="assetModal"></div>
+    <section class="modal asset-modal" role="dialog" aria-modal="true" aria-labelledby="assetTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="assetModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span class="eyebrow">ATTACHMENTS <i></i> 附属文件</span>
+      <h2 id="assetTitle">主文件之外的更新</h2>
+      <p class="modal-lead">这些文件随本轮稿件发生了变化；它们不参与正文逐词对照，但会影响 PDF 排版。</p>
+      <div id="assetList" class="asset-list"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-accent" data-close-modal="assetModal">知道了</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 图片查看 -->
+  <div id="lightbox" class="lightbox" hidden>
+    <button type="button" class="lightbox-close icon-btn icon-btn-light" aria-label="关闭大图"><svg class="icon"><use href="#i-close"></use></svg></button>
+    <img id="lightboxImage" alt="论文插图大图">
+    <div id="lightboxCaption" class="lightbox-caption"></div>
+  </div>
+
+  <div id="printHeader" class="print-only print-header">
+    <span>TexProof · 审阅稿</span>
+    <span id="printHeaderMeta"></span>
+  </div>
+</body>
+</html>

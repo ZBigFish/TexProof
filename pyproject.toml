@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "texproof"
+version = "1.0.0"
+description = "Local-first LaTeX revision review workbench with a browser UI"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "ZBigFish" }]
+keywords = ["latex", "revision", "diff", "review", "academic-writing"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Topic :: Text Processing :: Markup :: LaTeX",
+]
+dependencies = []
+
+[project.optional-dependencies]
+pdf = ["PyMuPDF>=1.24", "Pillow>=10"]
+
+[project.scripts]
+texproof = "texproof.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/ZBigFish/TexProof"
+Repository = "https://github.com/ZBigFish/TexProof"
+Issues = "https://github.com/ZBigFish/TexProof/issues"
+
+[tool.setuptools]
+packages = ["texproof"]
+
+[tool.setuptools.package-data]
+texproof = [
+  "static/*",
+  "static/vendor/katex/*",
+  "static/vendor/katex/fonts/*",
+  "demo/original/*",
+  "demo/revised/*",
+]

@@ -1,0 +1,11 @@
+.texproof/
+__pycache__/
+*.py[cod]
+*.tmp
+build/
+dist/
+*.egg-info/
+.venv/
+.pytest_cache/
+.DS_Store
+Thumbs.db
