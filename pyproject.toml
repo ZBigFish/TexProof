@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "texproof"
-version = "1.0.0"
+version = "1.0.1"
 description = "Local-first LaTeX revision review workbench with a browser UI"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -22,10 +22,10 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Topic :: Text Processing :: Markup :: LaTeX",
 ]
-dependencies = []
-
-[project.optional-dependencies]
-pdf = ["PyMuPDF>=1.24", "Pillow>=10"]
+dependencies = [
+  "PyMuPDF>=1.24,<2",
+  "Pillow>=10",
+]
 
 [project.scripts]
 texproof = "texproof.__main__:main"

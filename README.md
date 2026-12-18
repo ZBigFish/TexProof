@@ -6,20 +6,26 @@ TexProof 是一个**完全在本地运行的 LaTeX 论文修订审阅台**。给
 
 ## 安装与启动
 
-需要 **Python 3.10+**。程序只用 Python 标准库提供本地服务，前端资源与 KaTeX 随包安装，不依赖 Node.js 或额外的后端框架。
+需要 **Python 3.10+**，推荐直接用 pip 安装 PyPI 上的包：
 
-从 GitHub 安装：
+```powershell
+python -m pip install texproof
+# 或：pipx install texproof
+texproof
+# 或显式启动 web 子命令
+texproof web
+```
+
+pip 会自动安装运行所需的 `PyMuPDF` 与 `Pillow`（PDF 页面预览与图像尺寸预留）；其余本地服务只用 Python 标准库。前端资源、KaTeX 和合成示例都随 wheel 一起安装，不依赖 Node.js 或额外后端框架。
+
+如果暂未使用 PyPI，也可以从 GitHub 或 Release 附件安装：
 
 ```powershell
 git clone https://github.com/ZBigFish/TexProof.git
 cd TexProof
 python -m pip install .
-# 也可以使用 pipx：
-# pipx install .
-
-texproof
-# 或显式启动 web 子命令
-texproof web
+# 或者下载 Release 中的 texproof-1.0.1-py3-none-any.whl 后：
+# python -m pip install texproof-1.0.1-py3-none-any.whl
 ```
 
 安装后会得到 `texproof` 命令；也可以 `python -m texproof`。启动成功后浏览器会打开：
@@ -37,8 +43,6 @@ texproof --demo
 texproof --version
 ```
 
-`--data-dir`（别名 `--home`）修改的是**全局配置与项目登记目录**，默认是用户主目录的 `.texproof`（Windows 上如 `C:\Users\<用户名>\.texproof`）。论文快照不放在那里，而在各论文项目文件夹的 `.texproof` 中。
-
 开发时可以用可编辑安装：
 
 ```powershell
@@ -48,15 +52,7 @@ python -m unittest discover -s texproof/tests -t . -v
 
 `--demo` 会载入一份**完全虚构的合成示例**（Aurora 阅读小组笔记，`texproof/demo`），只用于演示界面。它不含任何真实论文内容；你自己的稿件请按下面的方式指定项目文件夹与原稿文件夹。
 
-`--data-dir`（别名 `--home`）修改的是**全局配置与项目登记目录**，默认是用户主目录的 `.texproof`（Windows 上如 `C:\Users\<用户名>\.texproof`）。论文快照不放在那里，而在各论文项目文件夹的 `.texproof` 中。
-
-要做「PDF 校样」则需要本机有 **TeX Live**（`latexmk`、`pdflatex`、`latexdiff`）以及：
-
-```powershell
-python -m pip install ".[pdf]"
-# 或
-python -m pip install -r requirements.txt
-```
+要做「PDF 校样」还需要本机有 **TeX Live**（`latexmk`、`pdflatex`、`latexdiff`）；调用它们的 Python 依赖 `PyMuPDF` 与 `Pillow` 已经由 `pip install texproof` 自动装好。
 
 即使暂时没有 TeX，行内审阅、历史版本、目录、修订清单、导出源码和 ZIP 仍然可用。
 
