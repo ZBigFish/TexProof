@@ -19,6 +19,7 @@ from .document import Document, parse_document
 
 _SKIP_PARTS = {".git", ".svn", "__MACOSX", "node_modules", ".texproof", ".DS_Store", "Thumbs.db"}
 _SKIP_SUFFIXES = (".aux", ".log", ".out", ".fls", ".fdb_latexmk", ".synctex.gz", ".toc", ".lof", ".lot")
+DATA_FORMAT_VERSION = 2
 
 
 class StoreError(Exception):
@@ -136,6 +137,7 @@ class Store:
         self.sample_dir = Path(sample_dir).resolve() if sample_dir else None
         self._lock = threading.RLock()
         self._analysis_cache: "OrderedDict[str, Document]" = OrderedDict()
+        self._migrate_storage()
         if not self.list_projects() and self.sample_dir:
             self._seed_sample()
 
@@ -169,6 +171,115 @@ class Store:
             files[rel] = path.read_bytes()
         return files
 
+    # ---------------------------------------------------------- data versions
+    @staticmethod
+    def _schema_version(raw: dict[str, Any]) -> int:
+        value = raw.get("format_version", raw.get("version", 1))
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            return 1
+        return value
+
+    def _migrate_storage(self) -> None:
+        """Upgrade metadata additively, always leaving a backup first.
+
+        Snapshots (``rounds/*/files``) are never rewritten by a migration.
+        Version 1 (TexProof 1.0.x) had no explicit version field; it is
+        normalized to version 2 here without dropping any keys.
+        """
+        if DATA_FORMAT_VERSION <= 1:
+            return
+        with self._lock:
+            if not self.data_dir.exists():
+                return
+            pending_global: list[tuple[Path, dict[str, Any], int]] = []
+            for path in (self.registry_path, self.ai_settings_path, self.preferences_path):
+                if not path.is_file():
+                    continue
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                if not isinstance(raw, dict):
+                    continue
+                old = self._schema_version(raw)
+                if old < DATA_FORMAT_VERSION:
+                    pending_global.append((path, raw, old))
+            registry_entries: list[dict[str, Any]] = []
+            try:
+                registry_for_paths = json.loads(self.registry_path.read_text(encoding="utf-8"))
+                if isinstance(registry_for_paths, dict):
+                    registry_entries = registry_for_paths.get("projects") or []
+            except Exception:
+                pass
+            state_dirs: set[Path] = set()
+            if self.projects_dir.exists():
+                state_dirs.update(p for p in self.projects_dir.glob("p-*") if (p / "project.json").is_file())
+            for entry in registry_entries:
+                if not isinstance(entry, dict) or not entry.get("root"):
+                    continue
+                pdir = Path(entry["root"]).expanduser().resolve() / ".texproof"
+                if (pdir / "project.json").is_file():
+                    state_dirs.add(pdir)
+            pending_projects: list[tuple[Path, dict[str, Any], int, list[Path]]] = []
+            for pdir in sorted(state_dirs):
+                project_path = pdir / "project.json"
+                try:
+                    raw = json.loads(project_path.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                if not isinstance(raw, dict):
+                    continue
+                old = self._schema_version(raw)
+                if old >= DATA_FORMAT_VERSION:
+                    continue
+                changed_paths: list[Path] = []
+                for name in ("project.json", "ai_card.json", "ai_ledger.json"):
+                    candidate = pdir / name
+                    if not candidate.is_file():
+                        continue
+                    try:
+                        data = json.loads(candidate.read_text(encoding="utf-8"))
+                    except Exception:
+                        continue
+                    if isinstance(data, dict) and self._schema_version(data) < DATA_FORMAT_VERSION:
+                        changed_paths.append(candidate)
+                pending_projects.append((pdir, raw, old, changed_paths))
+            if not pending_global and not pending_projects:
+                return
+            timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            old_versions = [x[2] for x in pending_global] + [x[2] for x in pending_projects]
+            oldest = min(old_versions) if old_versions else 1
+            global_backup_dir = self.data_dir / "backups" / f"pre-v{oldest}-to-v{DATA_FORMAT_VERSION}-{timestamp}"
+            if pending_global:
+                global_backup_dir.mkdir(parents=True, exist_ok=True)
+                for path, _, _ in pending_global:
+                    shutil.copy2(path, global_backup_dir / path.name)
+            for path, raw, old in pending_global:
+                raw = dict(raw)
+                raw.pop("version", None)
+                raw["format_version"] = DATA_FORMAT_VERSION
+                tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.migration.tmp")
+                tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(tmp, path)
+            for pdir, project_raw, old, changed_paths in pending_projects:
+                backup_dir = pdir / "backups" / f"pre-v{old}-to-v{DATA_FORMAT_VERSION}-{timestamp}"
+                backup_dir.mkdir(parents=True, exist_ok=True)
+                for path in changed_paths:
+                    shutil.copy2(path, backup_dir / path.name)
+                for path in changed_paths:
+                    try:
+                        raw = json.loads(path.read_text(encoding="utf-8"))
+                    except Exception:
+                        continue
+                    if not isinstance(raw, dict):
+                        continue
+                    raw = dict(raw)
+                    raw.pop("version", None)
+                    raw["format_version"] = DATA_FORMAT_VERSION
+                    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.migration.tmp")
+                    tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+                    os.replace(tmp, path)
+
     # ------------------------------------------------------------ project CRUD
     def _read_registry(self) -> dict[str, Any]:
         if not self.registry_path.is_file():
@@ -193,8 +304,11 @@ class Store:
 
     def _write_registry(self, registry: dict[str, Any]) -> None:
         self.registry_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {k: v for k, v in registry.items() if k not in ("version", "format_version")}
+        payload["format_version"] = DATA_FORMAT_VERSION
+        payload["projects"] = registry.get("projects", [])
         tmp = self.registry_path.with_name(f".projects-{uuid.uuid4().hex}.tmp")
-        tmp.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, self.registry_path)
 
     def _registry_entry(self, pid: str) -> dict[str, Any] | None:
@@ -215,14 +329,14 @@ class Store:
             if previous and previous.get("created_at"):
                 merged.setdefault("created_at", previous["created_at"])
             rows.append(merged)
-            self._write_registry({"version": 1, "projects": rows})
+            self._write_registry({"projects": rows})
 
     def _unregister_project(self, pid: str) -> None:
         with self._lock:
             registry = self._read_registry()
             rows = [row for row in registry["projects"] if row.get("id") != pid]
             if len(rows) != len(registry["projects"]):
-                self._write_registry({"version": 1, "projects": rows})
+                self._write_registry({"projects": rows})
 
     def _touch_registry(self, project: dict[str, Any]) -> None:
         root = project.get("root")
@@ -264,6 +378,7 @@ class Store:
 
     @staticmethod
     def _write_project_to(pdir: Path, project: dict[str, Any]) -> None:
+        project.setdefault("format_version", DATA_FORMAT_VERSION)
         pdir.mkdir(parents=True, exist_ok=True)
         path = pdir / "project.json"
         tmp = pdir / f".project-{uuid.uuid4().hex}.tmp"
@@ -363,6 +478,27 @@ class Store:
         if round_ is None:
             raise StoreError("修订版本不存在。", 404, "round_not_found")
         return project, round_
+
+    def update_round_meta(self, pid: str, rid: str, *, label: str, note: str) -> dict[str, Any]:
+        """Edit only a round's display label and note, never its snapshot."""
+        if not isinstance(label, str) or not isinstance(note, str):
+            raise StoreError("本轮标题和备注必须是文本。", 400, "invalid_round_meta")
+        label = label.strip()
+        note = note.strip()
+        if not label:
+            raise StoreError("本轮标题不能为空。", 400, "invalid_round_meta")
+        if len(label) > 60 or len(note) > 300:
+            raise StoreError("本轮标题最多 60 个字符，备注最多 300 个字符。", 400, "invalid_round_meta")
+        with self._lock:
+            project = self._read_project(pid)
+            round_ = next((r for r in project["rounds"] if r["id"] == rid), None)
+            if round_ is None:
+                raise StoreError("修订版本不存在。", 404, "round_not_found")
+            round_["label"] = label
+            round_["note"] = note
+            project["updated_at"] = now_iso()
+            self._write_project(project)
+            return self._public_project(project)
 
     def _write_files(self, root: Path, files: dict[str, bytes]) -> None:
         root.mkdir(parents=True, exist_ok=True)
@@ -780,14 +916,16 @@ class Store:
                 raise StoreError("API Key 过长。", 400, "invalid_ai_settings")
             if "\n" in key or "\r" in key:
                 raise StoreError("API Key 不能包含换行。", 400, "invalid_ai_settings")
-            settings = {
+            settings = dict(current) if isinstance(current, dict) else {}
+            settings.update({
                 "protocol": protocol,
                 "base_url": base_url,
                 "api_key": key,
                 "model": model,
                 "reasoning_effort": effort,
                 "updated_at": now_iso(),
-            }
+                "format_version": DATA_FORMAT_VERSION,
+            })
             tmp = self.data_dir / f".ai-settings-{uuid.uuid4().hex}.tmp"
             tmp.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
             os.replace(tmp, self.ai_settings_path)
@@ -823,8 +961,18 @@ class Store:
             raise StoreError("论文卡片更新间隔必须是 0–100 的版本数（0 表示关闭）。", 400, "invalid_preferences")
         payload = {"auto_card_on_create": auto, "card_update_interval": interval}
         with self._lock:
+            existing: dict[str, Any] = {}
+            if self.preferences_path.is_file():
+                try:
+                    loaded = json.loads(self.preferences_path.read_text(encoding="utf-8"))
+                except Exception:
+                    loaded = None
+                if isinstance(loaded, dict):
+                    existing = loaded
+            existing.update(payload)
+            existing["format_version"] = DATA_FORMAT_VERSION
             tmp = self.data_dir / f".preferences-{uuid.uuid4().hex}.tmp"
-            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
             os.replace(tmp, self.preferences_path)
         return payload
 
@@ -842,6 +990,8 @@ class Store:
     def save_ai_card(self, pid: str, payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise StoreError("论文背景卡格式无效。", 400, "invalid_ai_card")
+        payload = dict(payload)
+        payload["format_version"] = DATA_FORMAT_VERSION
         with self._lock:
             pdir = self._project_dir(pid)
             tmp = pdir / f".ai-card-{uuid.uuid4().hex}.tmp"
@@ -864,10 +1014,15 @@ class Store:
             return {"sessions": {}, "usage": []}
         sessions = data.get("sessions") if isinstance(data.get("sessions"), dict) else {}
         usage = data.get("usage") if isinstance(data.get("usage"), list) else []
-        return {"sessions": sessions, "usage": usage}
+        merged = dict(data)
+        merged["sessions"] = sessions
+        merged["usage"] = usage
+        return merged
 
     def _write_ai_ledger(self, pid: str, ledger: dict[str, Any]) -> None:
         pdir = self._project_dir(pid)
+        ledger = dict(ledger)
+        ledger["format_version"] = DATA_FORMAT_VERSION
         tmp = pdir / f".ai-ledger-{uuid.uuid4().hex}.tmp"
         tmp.write_text(json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, self._ai_ledger_path(pid))

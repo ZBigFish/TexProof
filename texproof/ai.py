@@ -1,15 +1,16 @@
 """AI-assisted polishing on top of a locally configured OpenAI-compatible API.
 
-The service deliberately keeps one paper-level "card" (a small, reusable
-brief) and sends only the target paragraph plus its neighbours with each
-request.  Requests are stateless: rejected drafts and earlier chat turns are
-never fed back, while accepted edits become the new manuscript text.
+The service keeps one paper-level "card" (a small, reusable brief) and sends
+only the target paragraph plus its neighbours with each new session.  Chat
+turns are retained only for the same round/action/target; accepted edits are
+written through the normal snapshot workflow.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import hashlib
 from datetime import date, datetime, timedelta, timezone
@@ -777,6 +778,34 @@ def card_after_new_version(store: Store, pid: str) -> dict[str, Any]:
         return {"status": "generated", "usage": result.get("usage")}
     except Exception as exc:
         return {"status": "error", "message": getattr(exc, "message", str(exc))}
+
+
+_auto_card_pending: set[str] = set()
+_auto_card_guard = threading.Lock()
+
+
+def schedule_card_after_new_version(store: Store, pid: str) -> dict[str, Any]:
+    """Run an auto card refresh in the background after an AI apply.
+
+    The model call can take several seconds; it must not hold up the saved
+    patch or the local review refresh.  A pid is only scheduled once at a time.
+    """
+    with _auto_card_guard:
+        if pid in _auto_card_pending:
+            return {"status": "scheduled", "already_running": True}
+        _auto_card_pending.add(pid)
+
+    def run() -> None:
+        try:
+            card_after_new_version(store, pid)
+        except Exception:
+            pass
+        finally:
+            with _auto_card_guard:
+                _auto_card_pending.discard(pid)
+
+    threading.Thread(target=run, name="texproof-auto-card", daemon=True).start()
+    return {"status": "scheduled"}
 
 
 # --------------------------------------------------------------------------

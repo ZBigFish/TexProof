@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import tempfile
 import threading
+import time
 import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -392,6 +393,28 @@ class AIUnitTests(unittest.TestCase):
             {"base_url": fake.base_url, "api_key": "", "model": "mock-flash", "reasoning_effort": "medium", "clear_api_key": True}
         )
         self.assertEqual(ai.card_after_new_version(self.store, pid)["reason"], "ai_not_configured")
+
+    def test_schedule_auto_card_refresh_runs_in_background(self):
+        fake = FakeOpenAI()
+        self.addCleanup(fake.close)
+        self.store.save_ai_settings(
+            {"base_url": fake.base_url, "api_key": "sk-async-card-123456", "model": "mock-flash", "reasoning_effort": "medium"}
+        )
+        self.store.save_preferences({"auto_card_on_create": False, "card_update_interval": 1})
+        project = self.store.create_project("Async Card", {"main.tex": article(self.body).encode("utf-8")})
+        pid = project["id"]
+        ai.refresh_paper_card(self.store, pid)
+        changed = article(self.body.replace("This is the first paragraph", "This is an asynchronously changed first paragraph"))
+        self.store.add_revision(pid, {"main.tex": changed.encode("utf-8")})
+        result = ai.schedule_card_after_new_version(self.store, pid)
+        self.assertEqual(result["status"], "scheduled")
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            payload = self.store.get_ai_card(pid)
+            if payload and payload.get("generated_round_seq") == 1:
+                break
+            time.sleep(0.02)
+        self.assertEqual(self.store.get_ai_card(pid)["generated_round_seq"], 1)
 
     def test_token_spans_sentence_boundaries_and_strict_custom_scope(self):
         text, units = self._units()

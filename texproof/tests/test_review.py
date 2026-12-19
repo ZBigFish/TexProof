@@ -16,7 +16,7 @@ from texproof.diffing import compare_documents, diff_tokens
 from texproof.document import parse_document, tokenize_tex
 from texproof.review import _pdf_content_rect, build_review
 from texproof.server import make_server
-from texproof.store import Store, StoreError, detect_main_file, validate_rel_path
+from texproof.store import Store, StoreError, compute_snapshot_digest, detect_main_file, validate_rel_path
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "texproof" / "demo"
@@ -493,6 +493,75 @@ class StorageAndApiTests(unittest.TestCase):
         self.assertTrue(public["has_api_key"])
         self.assertNotIn("api_key", public)
 
+    def test_update_round_meta_only_changes_label_and_note(self):
+        project = self.store.clone_latest_revision(self.pid, label="旧标题")
+        rid = project["rounds"][-1]["id"]
+        before = project["rounds"][-1]
+        updated = self.store.update_round_meta(self.pid, rid, label="第二轮精修", note="压缩引言并更新图注")
+        after = updated["rounds"][-1]
+        self.assertEqual(after["label"], "第二轮精修")
+        self.assertEqual(after["note"], "压缩引言并更新图注")
+        for key in ("digest", "seq", "origin", "editable", "file_count", "bytes", "created_at"):
+            self.assertEqual(after[key], before[key])
+        with self.assertRaises(StoreError):
+            self.store.update_round_meta(self.pid, rid, label="   ", note="")
+        with self.assertRaises(StoreError):
+            self.store.update_round_meta(self.pid, "r-doesnotexist", label="x", note="")
+        fresh = Store(self.tmp / "data", None)
+        self.assertEqual(fresh.get_project(self.pid)["rounds"][-1]["label"], "第二轮精修")
+
+    def test_schema_migration_backs_up_and_preserves_v1_settings_and_projects(self):
+        home = self.tmp / "migration-home"
+        store = Store(home, None)
+        paper = self.tmp / "migration-paper"
+        paper.mkdir()
+        (paper / "main.tex").write_text(tex("\\section{Intro}\nMigration keeps this text.\n"), encoding="utf-8")
+        project, _ = store.create_project_from_folder(paper, title="Legacy Project")
+        pid = project["id"]
+        rev = store.add_revision(project["id"], {"main.tex": tex("\\section{Intro}\nMigration keeps this changed text.\n").encode("utf-8")}, label="旧轮标题", note="旧轮备注")
+        rid = rev["rounds"][-1]["id"]
+        store.save_ai_settings({"protocol": "openai", "base_url": "https://api.deepseek.com", "api_key": "sk-legacy-test-123456", "model": "deepseek-flash", "reasoning_effort": "medium"})
+        store.save_preferences({"auto_card_on_create": True, "card_update_interval": 3})
+        project_dir = store._project_dir(pid)
+        # Recreate the 1.0.x shape: no format_version fields.
+        for path in (home / "projects.json", home / "ai_settings.json", home / "preferences.json", project_dir / "project.json"):
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            raw.pop("format_version", None)
+            raw.pop("version", None)
+            if path.name == "ai_settings.json":
+                raw["legacy_extra_setting"] = "keep me"
+            if path.name == "preferences.json":
+                raw["legacy_extra_preference"] = ["keep", "me"]
+            if path.name == "project.json":
+                raw["legacy_extra_project"] = {"keep": True}
+                raw["rounds"][-1]["legacy_round_marker"] = "keep-round"
+            path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+        digest_before = compute_snapshot_digest(project_dir / "rounds" / rid / "files")
+        migrated = Store(home, None)
+        self.assertEqual(migrated.get_project(pid)["title"], "Legacy Project")
+        self.assertEqual(migrated.get_project(pid)["rounds"][-1]["label"], "旧轮标题")
+        self.assertEqual(migrated.get_project(pid)["rounds"][-1]["note"], "旧轮备注")
+        self.assertEqual(migrated.get_ai_settings_public()["model"], "deepseek-flash")
+        self.assertTrue(migrated.get_ai_settings_public()["has_api_key"])
+        self.assertEqual(migrated.get_preferences(), {"auto_card_on_create": True, "card_update_interval": 3})
+        # Unknown keys from the older format survive the migration.
+        raw_project = json.loads((project_dir / "project.json").read_text(encoding="utf-8"))
+        self.assertEqual(raw_project["format_version"], 2)
+        self.assertEqual(raw_project["legacy_extra_project"], {"keep": True})
+        self.assertEqual(raw_project["rounds"][-1]["legacy_round_marker"], "keep-round")
+        raw_settings = json.loads((home / "ai_settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(raw_settings["legacy_extra_setting"], "keep me")
+        raw_prefs = json.loads((home / "preferences.json").read_text(encoding="utf-8"))
+        self.assertEqual(raw_prefs["legacy_extra_preference"], ["keep", "me"])
+        # A pre-migration backup exists for global files and project metadata.
+        global_backups = list((home / "backups").glob("pre-v*-to-v2-*"))
+        self.assertTrue(global_backups and (global_backups[0] / "ai_settings.json").is_file())
+        project_backups = list((project_dir / "backups").glob("pre-v*-to-v2-*"))
+        self.assertTrue(project_backups and (project_backups[0] / "project.json").is_file())
+        # Snapshot content is byte-for-byte untouched.
+        self.assertEqual(compute_snapshot_digest(project_dir / "rounds" / rid / "files"), digest_before)
+        self.assertEqual((project_dir / "rounds" / rid / "files" / "main.tex").read_text(encoding="utf-8"), tex("\\section{Intro}\nMigration keeps this changed text.\n"))
+
     def test_http_source_workbench_clone_and_save(self):
         store = Store(self.tmp / "source-api-data", None)
         server = make_server("127.0.0.1", 0, store)
@@ -675,6 +744,14 @@ class StorageAndApiTests(unittest.TestCase):
             self.assertEqual(len(added["project"]["rounds"]), 2)
             self.assertEqual(added["project"]["rounds"][-1]["label"], "外部版本")
             self.assertTrue((paper / ".texproof" / "rounds" / added["project"]["rounds"][-1]["id"] / "files" / "main.tex").is_file())
+            named = call(
+                "PUT",
+                f"/api/projects/{pid}/rounds/{added['project']['rounds'][-1]['id']}/meta",
+                {"label": "第二轮：核对图注", "note": "更新了图注并补充结论。"},
+            )["project"]
+            self.assertEqual(named["rounds"][-1]["label"], "第二轮：核对图注")
+            self.assertEqual(named["rounds"][-1]["note"], "更新了图注并补充结论。")
+            self.assertEqual(named["rounds"][-1]["digest"], added["project"]["rounds"][-1]["digest"])
             reopened = call("POST", "/api/projects/from-folder", {"folder": str(paper)})
             self.assertFalse(reopened["created"])
             self.assertEqual(reopened["project"]["id"], pid)

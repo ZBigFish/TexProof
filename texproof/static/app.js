@@ -94,6 +94,7 @@ let sourceLineNumberSignature = "";
 let sourceLineHeightsCache = [];
 let sourceOriginAnchor = null;
 let sourceOriginView = null;
+let roundMetaViewAnchor = null;
 
 function el(tag, className = "", text = null) {
   const node = document.createElement(tag);
@@ -880,6 +881,58 @@ function restoreReviewViewAnchor(anchor) {
   const rect = element.getBoundingClientRect();
   const offset = Math.min(anchor.offset || 0, Math.max(0, rect.height - 12));
   scroller.scrollTop += rect.top - reviewViewportTop() + offset;
+}
+
+function sourceSpanStartForBlock(block) {
+  const tokens = block && block.new && Array.isArray(block.new.tokens) ? block.new.tokens : [];
+  let start = null;
+  for (const token of tokens) {
+    if (Number.isFinite(token.s) && (start === null || token.s < start)) start = token.s;
+  }
+  return start;
+}
+
+function captureAiApplyAnchor() {
+  const anchor = captureReviewViewAnchor();
+  if (!anchor || Number.isFinite(anchor.sourceLine)) return anchor;
+  const block = anchor.uid ? blockByUid(anchor.uid) : null;
+  return { ...anchor, sourceStart: sourceSpanStartForBlock(block) };
+}
+
+function blockForSourcePoint(point) {
+  if (!Number.isFinite(point) || !state.review) return null;
+  for (const block of state.review.blocks || []) {
+    const tokens = block && block.new && Array.isArray(block.new.tokens) ? block.new.tokens : [];
+    let low = Infinity;
+    let high = -Infinity;
+    for (const token of tokens) {
+      if (Number.isFinite(token.s)) low = Math.min(low, token.s);
+      if (Number.isFinite(token.e)) high = Math.max(high, token.e);
+    }
+    if (low <= point && point <= high) return block;
+  }
+  return null;
+}
+
+function restoreAiApplyView(anchor, applied) {
+  if (!anchor) return;
+  if (Number.isFinite(anchor.sourceLine)) {
+    restoreReviewViewAnchor(anchor);
+    return;
+  }
+  let target = blockForSourcePoint(anchor.sourceStart);
+  if (!target && applied && Number.isFinite(applied.start)) {
+    target = blockForSourcePoint(applied.start);
+  }
+  if (target) {
+    restoreReviewViewAnchor({
+      uid: target.uid,
+      line: target.new && Number.isFinite(target.new.line) ? target.new.line : anchor.line,
+      offset: anchor.offset || 0,
+    });
+  } else {
+    restoreReviewViewAnchor(anchor);
+  }
 }
 
 async function setMode(mode) {
@@ -2375,6 +2428,7 @@ async function applyAiSuggestion() {
   if (!replacement) { toast("还没有可应用的候选或建议。", "error"); return; }
   if (!aiRoundIsLatest()) { toast("AI 只能修改项目的最新一轮；请先切回最新版。", "error"); return; }
   if (s.action === "word" && s.selectedIndex >= s.candidates.length) return;
+  const viewAnchor = captureAiApplyAnchor();
   s.loading = true;
   s.error = null;
   renderAiDrawer();
@@ -2399,13 +2453,12 @@ async function applyAiSuggestion() {
     closeAiUI();
     await refreshState();
     const updated = findProject(res.project.id) || res.project;
-    if (created) {
-      state.scope = "cumulative";
-      savePrefs();
-      state.focusOnly = false;
-    }
+    // Keep the comparison scope and focus-only preference the reader was
+    // already using.  Switching to cumulative here changes the whole block
+    // layout and is one of the reasons an apply used to jump away.
     const targetRound = updated.rounds.find((r) => r.id === res.round.id) || updated.rounds[updated.rounds.length - 1];
     await enterSelection(updated, targetRound);
+    restoreAiApplyView(viewAnchor, res.applied);
     if (created) {
       toast(`AI 修改已应用，并已自动创建可编辑的「${res.round.label}」。`, "success", 5200);
     } else {
@@ -2417,6 +2470,77 @@ async function applyAiSuggestion() {
     aiSession.loading = false;
     aiSession.error = err.message || "应用 AI 修改失败。";
     renderAiDrawer();
+  }
+}
+
+function openRoundMetaModal() {
+  if (!state.project || !state.round) return;
+  roundMetaViewAnchor = captureReviewViewAnchor();
+  $("#roundMetaLabel").value = state.round.label || "";
+  $("#roundMetaNote").value = state.round.note || "";
+  const err = $("#roundMetaError");
+  err.hidden = true;
+  err.textContent = "";
+  openModal("roundMetaModal");
+  window.setTimeout(() => $("#roundMetaLabel")?.focus({ preventScroll: true }), 40);
+}
+
+async function submitRoundMetaForm(event) {
+  event.preventDefault();
+  if (!state.project || !state.round) return;
+  const label = $("#roundMetaLabel").value.trim();
+  const note = $("#roundMetaNote").value.trim();
+  const err = $("#roundMetaError");
+  if (!label) {
+    err.textContent = "本轮标题不能为空。";
+    err.hidden = false;
+    $("#roundMetaLabel").focus();
+    return;
+  }
+  err.hidden = true;
+  err.textContent = "";
+  const button = $("#roundMetaSubmit");
+  const labelNode = button.querySelector(".btn-label");
+  const spinner = button.querySelector(".btn-spinner");
+  button.disabled = true;
+  if (labelNode) labelNode.textContent = "正在保存…";
+  if (spinner) spinner.hidden = false;
+  const pid = state.project.id;
+  const rid = state.round.id;
+  try {
+    await api(`/api/projects/${encodeURIComponent(pid)}/rounds/${encodeURIComponent(rid)}/meta`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label, note }),
+    });
+    await refreshState();
+    const updated = findProject(pid);
+    if (!updated) throw new Error("更新后找不到当前项目，请刷新页面。");
+    const updatedRound = updated.rounds.find((r) => r.id === rid);
+    if (!updatedRound) throw new Error("更新后找不到当前版本，请刷新页面。");
+    state.project = updated;
+    state.round = updatedRound;
+    if (state.review) {
+      if (state.review.to_round && state.review.to_round.id === rid) {
+        state.review.to_round = { ...state.review.to_round, label: updatedRound.label, note: updatedRound.note };
+      }
+      if (state.review.from_round && state.review.from_round.id === rid) {
+        state.review.from_round = { ...state.review.from_round, label: updatedRound.label, note: updatedRound.note };
+      }
+    }
+    closeModal("roundMetaModal");
+    saveLast();
+    renderShell();
+    renderReviewAll();
+    restoreReviewViewAnchor(roundMetaViewAnchor);
+    toast("本轮标题与备注已更新。", "success", 3000);
+  } catch (failure) {
+    err.textContent = failure.message || "保存本轮信息失败。";
+    err.hidden = false;
+  } finally {
+    button.disabled = false;
+    if (labelNode) labelNode.textContent = "保存本轮信息";
+    if (spinner) spinner.hidden = true;
   }
 }
 
@@ -4197,6 +4321,8 @@ function bindEvents() {
   $("#projectSwitch").addEventListener("click", openProjectLibrary);
   $$(".project-modal [data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal("projectModal")));
   $("#newProjectBtn").addEventListener("click", openFolderProjectModal);
+  $("#editRoundMetaBtn").addEventListener("click", openRoundMetaModal);
+  $("#roundMetaForm").addEventListener("submit", submitRoundMetaForm);
   $("#projectList").addEventListener("click", (event) => {
     const archiveBtn = event.target.closest("[data-archive-project-id]");
     if (archiveBtn) {

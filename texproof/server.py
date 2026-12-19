@@ -463,7 +463,7 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
         if m:
             result = ai_service.apply_suggestion(store, m.group(1), self.read_json())
             if result.get("created_copy"):
-                result["card_update"] = ai_service.card_after_new_version(store, m.group(1))
+                result["card_update"] = ai_service.schedule_card_after_new_version(store, m.group(1))
             self.send_json(result)
             return
 
@@ -539,6 +539,16 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/ai/settings":
             data = self.read_json()
             self.send_json(self.server.store.save_ai_settings(data))
+            return
+        m = re.fullmatch(r"/api/projects/(p-[0-9a-f]+)/rounds/(r-[0-9a-f]+)/meta", parsed.path)
+        if m:
+            data = self.read_json()
+            label = data.get("label")
+            note = data.get("note", "")
+            if not isinstance(label, str) or not isinstance(note, str):
+                raise StoreError("本轮标题和备注必须是文本。", 400, "invalid_round_meta")
+            project = self.server.store.update_round_meta(m.group(1), m.group(2), label=label, note=note)
+            self.send_json({"project": project})
             return
         m = re.fullmatch(r"/api/projects/(p-[0-9a-f]+)/rounds/(r-[0-9a-f]+)/source", parsed.path)
         if not m:

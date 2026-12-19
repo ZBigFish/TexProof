@@ -299,6 +299,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 .location-copy #topProject { color: var(--ink-soft); }
 .location-slash { margin: 0 6px; color: #b8ae9d; }
 .location-copy #topRound { color: var(--ink); font-weight: 600; }
+.round-meta-btn { flex: none; padding: 3px 8px; border: 1px solid rgba(133, 112, 77, .26); border-radius: 999px; background: rgba(255, 253, 248, .65); color: #7d6b50; font-size: 10px; line-height: 1.5; cursor: pointer; transition: border-color .16s ease, color .16s ease, background .16s ease; }
+.round-meta-btn:hover { border-color: #b3915e; color: #4d3e29; background: #fffdf8; }
+.round-meta-note-field { margin-top: 14px; }
 .top-actions { display: flex; align-items: center; gap: 3px; flex: none; }
 .menu-wrap { position: relative; }
 .popover-menu {

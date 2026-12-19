@@ -5,6 +5,7 @@ from __future__ import annotations
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
+from functools import lru_cache
 import re
 from typing import Any
 
@@ -48,15 +49,19 @@ MOVE_THRESHOLDS = {
 }
 
 
-def similarity(a: Block, b: Block) -> float:
-    if a.kind != b.kind:
-        return 0.0
-    ca, cb = norm_ws(a.core), norm_ws(b.core)
+@lru_cache(maxsize=16384)
+def _similarity_normalized(ca: str, cb: str) -> float:
     if not ca and not cb:
         return 1.0
     if not ca or not cb:
         return 0.0
     return SequenceMatcher(None, ca, cb, autojunk=False).ratio()
+
+
+def similarity(a: Block, b: Block) -> float:
+    if a.kind != b.kind:
+        return 0.0
+    return _similarity_normalized(norm_ws(a.core), norm_ws(b.core))
 
 
 def _token_key(tok: dict[str, str]) -> tuple[str, str, str]:

@@ -124,6 +124,7 @@
               <span class="location-slash">/</span>
               <span id="topRound">尚未载入</span>
             </div>
+            <button id="editRoundMetaBtn" class="round-meta-btn" type="button" title="编辑这一轮的标题与备注">编辑标题 / 备注</button>
           </div>
           <div class="top-actions">
             <div class="menu-wrap">
@@ -564,6 +565,36 @@
     </section>
   </div>
 
+  <!-- 编辑本轮标题与备注 -->
+  <div id="roundMetaModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="roundMetaModal"></div>
+    <section class="modal round-meta-modal" role="dialog" aria-modal="true" aria-labelledby="roundMetaTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="roundMetaModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span class="eyebrow">ROUND DETAILS <i></i> 本轮信息</span>
+      <h2 id="roundMetaTitle">给这一轮修订起个名字。</h2>
+      <p class="modal-lead">修改这一轮的标题和备注，方便在时间线里辨认“这轮做了什么”。只改展示信息，不改动稿件内容、版本快照或比较结果。</p>
+      <form id="roundMetaForm" novalidate>
+        <label class="field">
+          <span>本轮标题 <small>必填，最多 60 个字符</small></span>
+          <input id="roundMetaLabel" type="text" maxlength="60" autocomplete="off" placeholder="例如：第二轮润色">
+        </label>
+        <label class="field round-meta-note-field">
+          <span>修订备注 <small>可选，最多 300 个字符</small></span>
+          <input id="roundMetaNote" type="text" maxlength="300" autocomplete="off" placeholder="例如：精炼引言、更新图 3、补强结论">
+        </label>
+        <div id="roundMetaError" class="form-error" role="alert" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-quiet" data-close-modal="roundMetaModal">取消</button>
+          <button id="roundMetaSubmit" type="submit" class="btn btn-accent">
+            <span class="btn-label">保存本轮信息</span><span class="btn-spinner spinner" hidden></span>
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <!-- AI 设置 -->
   <div id="aiSettingsModal" class="modal-layer" hidden>
     <div class="modal-backdrop" data-close-modal="aiSettingsModal"></div>
@@ -717,7 +748,7 @@
         <section class="help-card">
           <span class="help-number">05</span>
           <h3>不重新准备文件，直接改 TeX</h3>
-          <p>点左侧「复制最新版继续修订」，会创建一个新的最新工作副本。切到顶部「修订后tex」，即可直接修改这一版的 <code>main.tex</code>；源码会自动折行，行号与折行对齐。停止输入约一秒后自动保存，也可以按 <code>Ctrl+S</code>。若误触复制，可点左栏「删除刚复制的工作副本」确认撤销。文件夹导入的版本和历史快照保持只读，不会被覆盖。</p>
+          <p>点左侧「复制最新版继续修订」，会创建一个新的最新工作副本。切到顶部「修订后tex」，即可直接修改这一版的 <code>main.tex</code>；源码会自动折行，行号与折行对齐。停止输入约一秒后自动保存，也可以按 <code>Ctrl+S</code>。复制出来的轮次默认名为「第 N 轮修订」，可用页头的「编辑标题 / 备注」改成有意义的名字并记下这轮改了什么。若误触复制，可点左栏「删除刚复制的工作副本」确认撤销。文件夹导入的版本和历史快照保持只读，不会被覆盖。</p>
         </section>
         <section class="help-card">
           <span class="help-number">06</span>
