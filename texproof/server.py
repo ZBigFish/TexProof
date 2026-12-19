@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import __version__
 from . import ai as ai_service
+from . import edits as edit_service
 from .proofs import ProofService
 from .review import _pdf_content_rect, build_review
 from .store import Store, StoreError
@@ -462,6 +463,27 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/projects/(p-[0-9a-f]+)/ai/apply", path)
         if m:
             result = ai_service.apply_suggestion(store, m.group(1), self.read_json())
+            if result.get("created_copy"):
+                result["card_update"] = ai_service.schedule_card_after_new_version(store, m.group(1))
+            self.send_json(result)
+            return
+
+        m = re.fullmatch(r"/api/projects/(p-[0-9a-f]+)/edits/delete-word", path)
+        if m:
+            result = edit_service.delete_word(store, m.group(1), self.read_json())
+            if result.get("created_copy"):
+                result["card_update"] = ai_service.schedule_card_after_new_version(store, m.group(1))
+            self.send_json(result)
+            return
+
+        m = re.fullmatch(r"/api/projects/(p-[0-9a-f]+)/edits/revert/options", path)
+        if m:
+            self.send_json(edit_service.revert_options(store, m.group(1), self.read_json()))
+            return
+
+        m = re.fullmatch(r"/api/projects/(p-[0-9a-f]+)/edits/revert", path)
+        if m:
+            result = edit_service.revert_to_round(store, m.group(1), self.read_json())
             if result.get("created_copy"):
                 result["card_update"] = ai_service.schedule_card_after_new_version(store, m.group(1))
             self.send_json(result)

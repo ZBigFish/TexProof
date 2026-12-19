@@ -95,6 +95,7 @@ let sourceLineHeightsCache = [];
 let sourceOriginAnchor = null;
 let sourceOriginView = null;
 let roundMetaViewAnchor = null;
+let revertState = null;
 
 function el(tag, className = "", text = null) {
   const node = document.createElement(tag);
@@ -884,7 +885,9 @@ function restoreReviewViewAnchor(anchor) {
 }
 
 function sourceSpanStartForBlock(block) {
-  const tokens = block && block.new && Array.isArray(block.new.tokens) ? block.new.tokens : [];
+  const view = block && block.new;
+  if (view && Number.isInteger(view.raw_start)) return view.raw_start;
+  const tokens = view && Array.isArray(view.tokens) ? view.tokens : [];
   let start = null;
   for (const token of tokens) {
     if (Number.isFinite(token.s) && (start === null || token.s < start)) start = token.s;
@@ -902,7 +905,13 @@ function captureAiApplyAnchor() {
 function blockForSourcePoint(point) {
   if (!Number.isFinite(point) || !state.review) return null;
   for (const block of state.review.blocks || []) {
-    const tokens = block && block.new && Array.isArray(block.new.tokens) ? block.new.tokens : [];
+    const view = block && block.new;
+    if (view && Number.isInteger(view.raw_start)) {
+      const start = view.raw_start;
+      if (start <= point && point <= start + String(view.raw || "").length) return block;
+      continue;
+    }
+    const tokens = view && Array.isArray(view.tokens) ? view.tokens : [];
     let low = Infinity;
     let high = -Infinity;
     for (const token of tokens) {
@@ -1895,12 +1904,17 @@ function aiSelectionFromRange(range) {
   const start = Math.min(...starts);
   const end = Math.max(...ends);
   const selText = (window.getSelection()?.toString() || "").replace(/\s+/g, " ").trim();
+  const hitBlocks = hits.map((node) => node.closest(".block")).filter(Boolean);
+  const sameChangedBlock = hitBlocks.length
+    && hitBlocks.every((block) => block === hitBlocks[0])
+    && hitBlocks[0].classList.contains("has-change");
   return {
     anchor: { start, end },
     hasSelection: true,
     singleToken: hits.length === 1,
     tokenKind: hits.length === 1 ? (hits[0].dataset.aiKind || "") : "",
     textPreview: selText.slice(0, 260),
+    changedBlockUid: sameChangedBlock ? (hitBlocks[0].dataset.uid || "changed") : null,
   };
 }
 
@@ -1929,6 +1943,7 @@ function onPaperPointerUp(event) {
     const start = Number(token.dataset.aiStart);
     const end = Number(token.dataset.aiEnd);
     if (!Number.isFinite(start) || !Number.isFinite(end)) return;
+    const changedBlock = token.closest(".block.has-change");
     openAiContextMenu({
       x,
       y,
@@ -1937,6 +1952,7 @@ function onPaperPointerUp(event) {
       singleToken: true,
       tokenKind: token.dataset.aiKind || "",
       textPreview: (token.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120),
+      changedBlockUid: changedBlock ? (changedBlock.dataset.uid || "changed") : null,
     });
   }, 0);
 }
@@ -1976,14 +1992,18 @@ function openAiContextMenu(info) {
   const singleAnchor = !info.hasSelection || info.singleToken;
   const sentenceDesc = singleAnchor ? "润色点击位置的完整句子" : "多词选区请用「自定义所选」";
   addItem("word", "Aa", "换词", wordAvailable ? "5–6 个候选词，选中后再应用" : "请单击正文里的普通单词", canUse && wordAvailable);
+  addItem("delete-word", "⌫", "删除该词", wordAvailable ? "直接从最新版删掉这个单词，不需要进入 TeX 编辑" : "请单击当前版本里的普通单词", latest && wordAvailable);
   addItem("sentence", "S", "润色该句", sentenceDesc, canUse && singleAnchor);
   addItem("paragraph", "¶", "润色该段", singleAnchor ? "润色点击位置所在的整段正文" : "多词选区请用「自定义所选」", canUse && singleAnchor);
   menu.appendChild(el("div", "ai-menu-sep"));
   addItem("custom", "✎", "自定义所选", info.hasSelection ? "按你的提示词修改所选的精确范围" : "先拖选要修改的文字", canUse && info.hasSelection);
+  if (info.changedBlockUid) {
+    addItem("revert", "↶", "回退这处修改…", latest ? "把这一段内容回退到所选历史版本的对应段落" : "只能回退最新版本的修改", latest);
+  }
   addItem("jump", "→", "转到 TeX 编辑", "在「修订后tex」中定位并选中对应源码", true, "ai-menu-jump");
 
   if (!configured) {
-    menu.appendChild(el("div", "ai-menu-note", "AI 还没有配置。润色功能已置灰，完成设置后即可使用。"));
+    menu.appendChild(el("div", "ai-menu-note", "AI 还没有配置。润色功能已置灰；删除该词和回退仍可使用，完成设置后即可使用 AI。"));
   } else if (!latest) {
     menu.appendChild(el("div", "ai-menu-note", "AI 只能修改项目的最新一轮；当前是历史版本。可以查看或转到 TeX 编辑。"));
   } else if (!info.hasSelection) {
@@ -2019,6 +2039,16 @@ function handleAiMenuAction(action, info) {
     locateSourceRange(info.anchor.start, info.anchor.end);
     return;
   }
+  if (action === "delete-word") {
+    closeAiMenu();
+    deleteSelectedWord(info);
+    return;
+  }
+  if (action === "revert") {
+    closeAiMenu();
+    openRevertModal(info);
+    return;
+  }
   if (!aiConfigured()) { openAISettings(); return; }
   if (!aiRoundIsLatest()) {
     toast("AI 只能修改项目的最新一轮；请先切回最新版。", "error");
@@ -2026,11 +2056,11 @@ function handleAiMenuAction(action, info) {
   }
   closeAiMenu();
   if (action === "custom") {
-    openAiCustomCompose(info);
+    requestAiSuggestion({ action: "custom", anchor: info.anchor, reuse: true, composeInfo: info });
     return;
   }
   if (action === "word" && (info.tokenKind !== "w" || !info.singleToken)) return;
-  requestAiSuggestion({ action, anchor: info.anchor });
+  requestAiSuggestion({ action, anchor: info.anchor, reuse: true });
 }
 
 function openAiCustomCompose(info) {
@@ -2109,11 +2139,15 @@ function appendAiUsage(parent, session) {
   };
 
   const requestAgg = usage.request || {};
-  addRow(
-    "本次生成",
-    requestAgg,
-    requestAgg.card_calls ? "含 " + requestAgg.card_calls + " 次论文背景卡更新" : "",
-  );
+  if (requestAgg.calls > 0) {
+    addRow(
+      "本次生成",
+      requestAgg,
+      requestAgg.card_calls ? "含 " + requestAgg.card_calls + " 次论文背景卡更新" : "",
+    );
+  } else if (session.restored) {
+    panel.appendChild(el("p", "ai-usage-note", "已恢复上次结果，本次未重新调用模型。"));
+  }
   addRow("本次修改 · " + (session.roundLabel || "当前版本"), usage.round || {}, "当前轮累计");
   addRow("本论文全部", usage.project || {}, "所有版本与背景卡累计");
   panel.appendChild(el(
@@ -2142,6 +2176,9 @@ function renderAiDrawer() {
     if (s.sessionTurns > 1) {
       meta.appendChild(el("span", "ai-scope-chip is-muted", "同一会话 · 第 " + s.sessionTurns + " 轮"));
     }
+    if (s.restored) {
+      meta.appendChild(el("span", "ai-scope-chip", "已恢复上次结果"));
+    }
     body.appendChild(meta);
     const label = el("div", "ai-section-label");
     label.append(el("span", "", "原文范围 · LaTeX"), el("small", "", "范围外的内容不会被改动"));
@@ -2154,7 +2191,9 @@ function renderAiDrawer() {
   if (s.loading) {
     const box = el("div", "ai-loading-box");
     const spin = el("span", "spinner");
-    box.append(spin, el("span", "", s.action === "word" ? "正在请求换词候选…" : "正在请求模型；在你点应用之前，正文保持不变。"));
+    let loadingText = s.action === "word" ? "正在请求换词候选…" : "正在请求模型；在你点应用之前，正文保持不变。";
+    if (s.restoring) loadingText = s.action === "custom" ? "正在查找上次的自定义修改结果…" : "正在恢复上次结果…";
+    box.append(spin, el("span", "", loadingText));
     body.appendChild(box);
   }
 
@@ -2215,6 +2254,14 @@ function renderAiDrawer() {
       list.appendChild(btn);
     });
     body.appendChild(list);
+    if (Number.isFinite(s.newCandidateCount) && !s.restored) {
+      const note = s.regenerated
+        ? (s.newCandidateCount > 0
+          ? `本次新增 ${s.newCandidateCount} 个候选；之前给出的候选也保留在上面的列表里。`
+          : "本次没有新的候选；之前给出的候选仍保留在上面的列表里。")
+        : `已生成 ${s.newCandidateCount} 个候选。`;
+      body.appendChild(el("p", "ai-drawer-sub", note));
+    }
   } else if (!s.loading && s.stage === "rewrite" && s.current) {
     const label = el("div", "ai-section-label");
     label.append(el("span", "", "AI 建议 · LaTeX"), el("small", "", "尚未写回正文"));
@@ -2282,7 +2329,7 @@ function renderAiDrawer() {
       regen.id = "aiRegenerateBtn";
       regen.addEventListener("click", () => {
         if (!s.anchor) return;
-        requestAiSuggestion({ action: s.action, anchor: s.anchor, prompt: s.initialPrompt || "" });
+        requestAiSuggestion({ action: s.action, anchor: s.anchor, prompt: s.initialPrompt || "", regenerate: true });
       });
       actions.appendChild(regen);
     }
@@ -2315,7 +2362,16 @@ function renderAiDrawer() {
   body.appendChild(note);
 }
 
-async function requestAiSuggestion({ action, anchor = null, prompt = "", scope = null, current = "" }) {
+async function requestAiSuggestion({
+  action,
+  anchor = null,
+  prompt = "",
+  scope = null,
+  current = "",
+  reuse = false,
+  regenerate = false,
+  composeInfo = null,
+}) {
   if (!aiConfigured()) { openAISettings(); return; }
   if (!state.project || !state.round || !state.review) return;
   if (!aiRoundIsLatest()) {
@@ -2326,6 +2382,7 @@ async function requestAiSuggestion({ action, anchor = null, prompt = "", scope =
   const rid = state.round.id;
   const baseDigest = state.review.to_round?.digest || state.round.digest;
   const isRefine = Boolean(current && scope);
+  const restoring = Boolean(reuse && !isRefine && !regenerate);
   const previous = aiSession;
   const requestId = ++aiSuggestSeq;
   if (isRefine) {
@@ -2338,6 +2395,8 @@ async function requestAiSuggestion({ action, anchor = null, prompt = "", scope =
       baseDigest,
       roundId: rid,
       usage: null,
+      restoring: false,
+      restored: false,
     };
   } else {
     aiSession = {
@@ -2357,6 +2416,9 @@ async function requestAiSuggestion({ action, anchor = null, prompt = "", scope =
       usage: null,
       sessionTurns: 1,
       regenerated: false,
+      restoring,
+      restored: false,
+      newCandidateCount: null,
     };
   }
   const layer = $("#aiDrawerLayer");
@@ -2368,6 +2430,7 @@ async function requestAiSuggestion({ action, anchor = null, prompt = "", scope =
     base_digest: baseDigest,
     action,
     prompt,
+    reuse: restoring,
   };
   if (isRefine) {
     payload.scope = { start: scope.start, end: scope.end };
@@ -2382,6 +2445,13 @@ async function requestAiSuggestion({ action, anchor = null, prompt = "", scope =
       body: JSON.stringify(payload),
     });
     if (requestId !== aiSuggestSeq || !aiSession) return;
+    if (res && res.restore_miss) {
+      if (action === "custom" && composeInfo) {
+        openAiCustomCompose(composeInfo);
+        return;
+      }
+      throw new Error("没有可恢复的上次结果，请重新生成。");
+    }
     if (state.round?.id !== rid || (state.review?.to_round?.digest || state.round.digest) !== baseDigest) {
       const err = new Error("这一版的内容已经变化，请重新选择要修改的位置。");
       err.code = "source_changed";
@@ -2405,6 +2475,10 @@ async function requestAiSuggestion({ action, anchor = null, prompt = "", scope =
       sessionTurns: res.session_turns || 1,
       sessionKey: res.session_key || null,
       regenerated: Boolean(res.regenerated),
+      restoring: false,
+      restored: Boolean(res.restored),
+      initialPrompt: res.initial_prompt || aiSession.initialPrompt || "",
+      newCandidateCount: Number.isFinite(res.new_candidate_count) ? res.new_candidate_count : null,
     };
     renderAiDrawer();
   } catch (err) {
@@ -2414,6 +2488,7 @@ async function requestAiSuggestion({ action, anchor = null, prompt = "", scope =
       loading: false,
       error: err.message || "AI 请求失败。",
       stage: action === "word" ? "word" : "rewrite",
+      restoring: false,
     };
     renderAiDrawer();
   }
@@ -2470,6 +2545,180 @@ async function applyAiSuggestion() {
     aiSession.loading = false;
     aiSession.error = err.message || "应用 AI 修改失败。";
     renderAiDrawer();
+  }
+}
+
+async function finishLocalEdit(res, viewAnchor) {
+  await refreshState();
+  const updated = findProject(res.project.id) || res.project;
+  const targetRound = updated.rounds.find((r) => r.id === res.round.id) || updated.rounds[updated.rounds.length - 1];
+  await enterSelection(updated, targetRound);
+  restoreAiApplyView(viewAnchor, res.applied);
+  announceCardUpdate(res.card_update);
+}
+
+async function deleteSelectedWord(info) {
+  if (!state.project || !state.round || !state.review) return;
+  if (!aiRoundIsLatest()) {
+    toast("只能删除最新一轮里的当前文字；历史版本是只读的。", "error");
+    return;
+  }
+  if (info.tokenKind !== "w" || !info.singleToken) {
+    toast("「删除该词」只适用于点击当前正文里的一个普通单词。", "error");
+    return;
+  }
+  const word = (info.textPreview || "").trim();
+  if (!word) return;
+  if (!window.confirm(`删除单词「${word}」？\n\n这会直接修改当前最新版本的 main.tex；只会删除这个词以及紧邻的一个空格。`)) return;
+  const viewAnchor = captureAiApplyAnchor();
+  const pid = state.project.id;
+  const rid = state.round.id;
+  const baseDigest = state.review.to_round?.digest || state.round.digest;
+  try {
+    const res = await api(`/api/projects/${encodeURIComponent(pid)}/edits/delete-word`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        round_id: rid,
+        base_digest: baseDigest,
+        start: info.anchor.start,
+        end: info.anchor.end,
+        expected_text: word,
+      }),
+    });
+    closeAiMenu();
+    closeAiUI();
+    await finishLocalEdit(res, viewAnchor);
+    toast(res.created_copy ? `已删除「${word}」，并自动创建了新的可编辑工作副本。` : `已从当前版本删除「${word}」。`, "success", 4200);
+  } catch (err) {
+    toast("删除该词失败：" + (err.message || "未知错误"), "error", 5000);
+  }
+}
+
+function setRevertError(message) {
+  const box = $("#revertError");
+  if (!box) return;
+  box.hidden = !message;
+  box.textContent = message || "";
+}
+
+function renderRevertOptions() {
+  const list = $("#revertOptions");
+  const apply = $("#revertApplyBtn");
+  if (!list || !apply || !revertState) return;
+  list.replaceChildren();
+  let available = revertState.options.filter((o) => o.available && o.changed);
+  if (!available.some((o) => o.round_id === revertState.selected)) {
+    revertState.selected = available.length ? available[0].round_id : null;
+  }
+  if (!revertState.options.length) {
+    list.appendChild(el("p", "revert-empty", "没有可回退的历史版本。"));
+  }
+  revertState.options.forEach((opt) => {
+    const usable = Boolean(opt.available && opt.changed);
+    const btn = el("button", "revert-option" + (opt.round_id === revertState.selected ? " is-selected" : "") + (usable ? "" : " is-unavailable"));
+    btn.type = "button";
+    btn.dataset.revertRound = opt.round_id;
+    btn.disabled = !usable;
+    const head = el("div", "revert-option-head");
+    head.append(el("strong", "", opt.label || "未命名版本"), el("span", "", opt.seq === 0 ? "原稿" : "第 " + opt.seq + " 轮"));
+    btn.appendChild(head);
+    if (opt.note) btn.appendChild(el("div", "revert-option-note", opt.note));
+    if (opt.available) {
+      btn.appendChild(el("pre", "revert-option-preview", opt.preview || ""));
+    } else {
+      btn.appendChild(el("div", "revert-option-unavailable", opt.reason || "该版本中找不到对应段落"));
+    }
+    if (usable) {
+      btn.addEventListener("click", () => {
+        revertState.selected = opt.round_id;
+        setRevertError("");
+        renderRevertOptions();
+      });
+    }
+    list.appendChild(btn);
+  });
+  const canApply = Boolean(revertState.selected);
+  apply.disabled = !canApply;
+  apply.title = canApply ? "" : "请选择一个有不同内容的历史版本";
+}
+
+async function openRevertModal(info) {
+  if (!state.project || !state.round || !state.review) return;
+  if (!aiRoundIsLatest()) {
+    toast("只能在最新一轮上回退修改；历史版本是只读的。", "error");
+    return;
+  }
+  if (!info.changedBlockUid) {
+    toast("只有修改过的段落才提供回退。", "info", 3200);
+    return;
+  }
+  revertState = {
+    pid: state.project.id,
+    rid: state.round.id,
+    baseDigest: state.review.to_round?.digest || state.round.digest,
+    start: info.anchor.start,
+    viewAnchor: captureAiApplyAnchor(),
+    options: [],
+    selected: null,
+  };
+  $("#revertCurrentPreview").textContent = "";
+  $("#revertOptions").replaceChildren(el("p", "revert-empty", "正在查找各历史版本中的对应段落…"));
+  const apply = $("#revertApplyBtn");
+  apply.disabled = true;
+  setRevertError("");
+  openModal("revertModal");
+  try {
+    const res = await api(`/api/projects/${encodeURIComponent(revertState.pid)}/edits/revert/options`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ round_id: revertState.rid, start: revertState.start }),
+    });
+    if (!revertState || $("#revertModal").hidden) return;
+    revertState.options = res.options || [];
+    $("#revertCurrentPreview").textContent = res.current_preview || "";
+    renderRevertOptions();
+  } catch (err) {
+    if (!revertState || $("#revertModal").hidden) return;
+    $("#revertOptions").replaceChildren();
+    setRevertError(err.message || "无法读取可回退的历史版本。");
+  }
+}
+
+async function applyRevertSelection() {
+  if (!revertState || !revertState.selected) return;
+  const st = revertState;
+  const opt = st.options.find((o) => o.round_id === st.selected);
+  if (!opt || !opt.available || !opt.changed) return;
+  const apply = $("#revertApplyBtn");
+  const labelNode = apply.querySelector(".btn-label");
+  const spinner = apply.querySelector(".btn-spinner");
+  apply.disabled = true;
+  if (labelNode) labelNode.textContent = "正在回退…";
+  if (spinner) spinner.hidden = false;
+  setRevertError("");
+  try {
+    const res = await api(`/api/projects/${encodeURIComponent(st.pid)}/edits/revert`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        round_id: st.rid,
+        base_digest: st.baseDigest,
+        start: st.start,
+        source_round_id: st.selected,
+      }),
+    });
+    closeModal("revertModal");
+    revertState = null;
+    closeAiUI();
+    await finishLocalEdit(res, st.viewAnchor);
+    toast(`已把当前段落回退到「${opt.label}」中的对应段落。`, "success", 4200);
+  } catch (err) {
+    setRevertError(err.message || "回退失败。");
+    apply.disabled = false;
+  } finally {
+    if (labelNode) labelNode.textContent = "回退到所选版本";
+    if (spinner) spinner.hidden = true;
   }
 }
 
@@ -4323,6 +4572,7 @@ function bindEvents() {
   $("#newProjectBtn").addEventListener("click", openFolderProjectModal);
   $("#editRoundMetaBtn").addEventListener("click", openRoundMetaModal);
   $("#roundMetaForm").addEventListener("submit", submitRoundMetaForm);
+  $("#revertApplyBtn").addEventListener("click", applyRevertSelection);
   $("#projectList").addEventListener("click", (event) => {
     const archiveBtn = event.target.closest("[data-archive-project-id]");
     if (archiveBtn) {

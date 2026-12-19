@@ -253,6 +253,7 @@ def _without_caption(block: Block) -> str:
 
 def _view(block: Block) -> dict[str, Any]:
     return {
+        "raw_start": block.raw_start,
         "line": block.line,
         "end_line": block.end_line,
         "raw": block.raw,

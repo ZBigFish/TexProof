@@ -1122,6 +1122,24 @@ body.ai-ready .paper .ai-tok:hover { background: rgba(201, 168, 104, .2); }
 .ai-card-interval { max-width: 390px; margin-top: 12px; }
 .ai-card-automation-note { margin: 10px 0 0; color: #999183; font-size: 10px; line-height: 1.7; }
 
+/* ------------------------------------------------------- revert & local edit */
+.revert-modal { width: min(760px, 100%); }
+.revert-current { margin-top: 15px; }
+.revert-current .ai-section-label { margin-top: 0; }
+.revert-target-label { margin-top: 16px; }
+.revert-options { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow: auto; padding-right: 3px; }
+.revert-option { display: block; width: 100%; padding: 11px 13px; border: 1px solid #dfd5c3; border-radius: 11px; background: #fbf7ef; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color .16s ease, background .16s ease, box-shadow .16s ease; }
+.revert-option:hover:not(:disabled) { border-color: #b89863; background: #fffdf8; }
+.revert-option.is-selected { border-color: #a98750; background: #fffdf8; box-shadow: 0 0 0 2px rgba(181, 153, 103, .18); }
+.revert-option.is-unavailable { opacity: .68; cursor: not-allowed; background: #f6f2e9; }
+.revert-option-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.revert-option-head strong { color: #334b40; font-size: 12px; font-weight: 600; }
+.revert-option-head span { flex: none; color: #9a907f; font-family: var(--font-mono); font-size: 9.5px; }
+.revert-option-note { margin-top: 2px; color: #8a8172; font-size: 10.5px; line-height: 1.6; }
+.revert-option-preview { margin: 7px 0 0; padding: 8px 10px; border-radius: 8px; background: #f3eee2; color: #46574c; font-family: var(--font-mono); font-size: 10.5px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 130px; overflow: auto; }
+.revert-option-unavailable { margin-top: 5px; color: #a39a8a; font-size: 10.5px; line-height: 1.6; }
+.revert-empty { margin: 0; padding: 16px; border: 1px dashed #d5c8b1; border-radius: 10px; color: #8d8373; font-size: 11.5px; text-align: center; }
+
 .backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(10, 23, 19, .42); backdrop-filter: blur(2px); display: none; }
 .print-only { display: none; }
 

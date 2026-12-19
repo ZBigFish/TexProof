@@ -1155,6 +1155,78 @@ def _ai_session_key(rid: str, action: str, scope: dict[str, Any]) -> str:
     return f"{rid}|{action}|{scope['start']}:{scope['end']}|{digest}"
 
 
+def _merge_word_candidates(existing: Iterable[dict[str, Any]], new: Iterable[dict[str, Any]]) -> list[dict[str, str]]:
+    """Keep older candidates too; newly generated candidates come first."""
+    merged: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for row in [*(new or []), *(existing or [])]:
+        if not isinstance(row, dict):
+            continue
+        word = row.get("word")
+        if not isinstance(word, str):
+            continue
+        word = word.strip()
+        key = word.casefold()
+        if not word or key in seen:
+            continue
+        seen.add(key)
+        note = row.get("note", "")
+        merged.append({"word": word, "note": _clip(note, 80) if isinstance(note, str) else ""})
+    return merged
+
+
+def _session_candidate_pool(session: dict[str, Any] | None, history: list[dict[str, str]], scope: dict[str, Any]) -> list[dict[str, str]]:
+    saved = (session or {}).get("candidate_pool")
+    if isinstance(saved, list) and saved:
+        return _merge_word_candidates([], saved)
+    pool: list[dict[str, str]] = []
+    # Old ledgers (before candidate_pool existed) still contain every
+    # assistant answer. Rebuild the pool from those messages.
+    for message in history:
+        if message.get("role") != "assistant":
+            continue
+        try:
+            candidates = _extract_word_candidates(message.get("content", ""), target=scope["text"])
+        except AIError:
+            continue
+        pool = _merge_word_candidates(pool, candidates)
+    return pool
+
+
+def _restore_session_result(
+    session: dict[str, Any] | None,
+    history: list[dict[str, str]],
+    action: str,
+    scope: dict[str, Any],
+) -> dict[str, Any] | None:
+    if not isinstance(session, dict):
+        return None
+    saved = session.get("last_result")
+    if action == "word":
+        pool = _session_candidate_pool(session, history, scope)
+        if not pool and isinstance(saved, dict) and isinstance(saved.get("candidates"), list):
+            pool = _merge_word_candidates([], saved["candidates"])
+        if pool:
+            return {"result": {"candidates": pool}, "warnings": []}
+        return None
+    if isinstance(saved, dict) and isinstance(saved.get("replacement"), str) and saved["replacement"].strip():
+        replacement = saved["replacement"].strip()
+        summary = saved.get("summary", "") if isinstance(saved.get("summary"), str) else ""
+    else:
+        assistants = [m.get("content", "") for m in history if m.get("role") == "assistant"]
+        if not assistants:
+            return None
+        try:
+            restored = _extract_replacement(assistants[-1])
+        except AIError:
+            return None
+        replacement, summary = restored["replacement"], restored["summary"]
+    return {
+        "result": {"replacement": replacement, "summary": summary},
+        "warnings": _latex_warnings(scope["text"], replacement),
+    }
+
+
 def _latex_warnings(original: str, replacement: str) -> list[str]:
     warnings: list[str] = []
     if original.count("{") != replacement.count("{") or original.count("}") != replacement.count("}"):
@@ -1240,6 +1312,7 @@ def suggest(store: Store, pid: str, data: dict[str, Any]) -> dict[str, Any]:
         raise AIError("不支持的润色动作。", 400, "ai_bad_action")
     prompt = data.get("prompt") if isinstance(data.get("prompt"), str) else ""
     prompt = prompt.strip()
+    reuse = data.get("reuse") is True
     if len(prompt) > MAX_PROMPT_CHARS:
         raise AIError(f"提示词过长（最多 {MAX_PROMPT_CHARS} 字）。", 400, "ai_prompt_too_long")
     current = data.get("current") if isinstance(data.get("current"), str) else ""
@@ -1258,7 +1331,7 @@ def suggest(store: Store, pid: str, data: dict[str, Any]) -> dict[str, Any]:
         scope, chosen, _ = _refine_scope(units, action, scope_in["start"], scope_in["end"], source)
         refine = True
     elif action == "custom":
-        if not prompt:
+        if not prompt and not reuse:
             raise AIError("请填写自定义修改的提示词。", 400, "ai_prompt_required")
         anchor = data.get("anchor")
         if not isinstance(anchor, dict) or not isinstance(anchor.get("start"), int) or not isinstance(anchor.get("end"), int):
@@ -1287,7 +1360,39 @@ def suggest(store: Store, pid: str, data: dict[str, Any]) -> dict[str, Any]:
     session_key = _ai_session_key(rid, action, scope)
     session = store.get_ai_session(pid, session_key)
     history = _clean_history((session or {}).get("messages"))
+    if reuse and not current and not prompt:
+        cached = _restore_session_result(session, history, action, scope)
+        if cached is not None:
+            return {
+                "ok": True,
+                "round_id": rid,
+                "base_digest": base_digest,
+                "action": action,
+                "refine": False,
+                "scope": scope,
+                "result": cached["result"],
+                "warnings": cached["warnings"],
+                "model": (session or {}).get("model") or settings["model"],
+                "usage": _usage_snapshot(store, pid, rid, []),
+                "session_key": session_key,
+                "session_turns": len(history) // 2,
+                "regenerated": False,
+                "restored": True,
+                "card_generated": False,
+                "initial_prompt": (session or {}).get("initial_prompt", ""),
+            }
+        if action == "custom":
+            return {
+                "ok": False,
+                "restore_miss": True,
+                "round_id": rid,
+                "base_digest": base_digest,
+                "action": action,
+                "scope": scope,
+                "session_key": session_key,
+            }
     request_entries: list[dict[str, Any]] = []
+    new_candidate_count = None
     card, card_generated, card_usage = generate_paper_card(store, client, pid, round_, doc)
     if card_usage:
         card_entry = _usage_entry(
@@ -1307,7 +1412,11 @@ def suggest(store: Store, pid: str, data: dict[str, Any]) -> dict[str, Any]:
             new_user = _initial_word_user(unit, scope, target)
         messages = _conversation_messages(card, history, new_user)
         reply = client.chat(messages, max_tokens=1600, timeout=150)
-        result = {"candidates": _extract_word_candidates(reply["content"], target=scope["text"])}
+        fresh_candidates = _extract_word_candidates(reply["content"], target=scope["text"])
+        previous_pool = _session_candidate_pool(session, history, scope)
+        existing_words = {c["word"].casefold() for c in previous_pool}
+        new_candidate_count = sum(1 for c in fresh_candidates if c["word"].casefold() not in existing_words)
+        result = {"candidates": _merge_word_candidates(previous_pool, fresh_candidates)}
         warnings: list[str] = []
     else:
         if refine:
@@ -1339,6 +1448,9 @@ def suggest(store: Store, pid: str, data: dict[str, Any]) -> dict[str, Any]:
     store.append_ai_usage(pid, [main_entry])
     request_entries.append(main_entry)
     now = now_iso()
+    initial_prompt = (session or {}).get("initial_prompt", "")
+    if action == "custom" and prompt and not history:
+        initial_prompt = prompt
     session_record = {
         "action": action,
         "round_id": rid,
@@ -1351,7 +1463,12 @@ def suggest(store: Store, pid: str, data: dict[str, Any]) -> dict[str, Any]:
         "created_at": (session or {}).get("created_at") or now,
         "updated_at": now,
         "model": reply.get("model") or settings["model"],
+        "initial_prompt": initial_prompt if isinstance(initial_prompt, str) else "",
+        "last_result": result,
+        "last_warnings": warnings,
     }
+    if action == "word":
+        session_record["candidate_pool"] = result["candidates"]
     store.save_ai_session(pid, session_key, session_record)
     return {
         "ok": True,
@@ -1367,7 +1484,10 @@ def suggest(store: Store, pid: str, data: dict[str, Any]) -> dict[str, Any]:
         "session_key": session_key,
         "session_turns": len(session_record["messages"]) // 2,
         "regenerated": bool(history) and not refine,
+        "restored": False,
         "card_generated": card_generated,
+        "initial_prompt": session_record["initial_prompt"],
+        "new_candidate_count": new_candidate_count,
     }
 
 

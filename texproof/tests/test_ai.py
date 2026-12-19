@@ -31,6 +31,7 @@ class FakeOpenAI:
 
     def __init__(self):
         self.calls: list[dict] = []
+        self.word_generation = 0
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -56,8 +57,14 @@ class FakeOpenAI:
                         }
                     )
                 elif "[TASK: WORD_CANDIDATES]" in user:
+                    owner.word_generation += 1
+                    words = (
+                        ["Clear", "Precise", "Distinct", "Specific", "Exact", "Careful"]
+                        if owner.word_generation == 1
+                        else ["Fresh", "Novel", "Robust", "Elegant", "Simple", "Suitable"]
+                    )
                     content = json.dumps(
-                        {"candidates": [{"word": word, "note": "候选"} for word in ["Clear", "Precise", "Distinct", "Specific", "Exact", "Careful"]]},
+                        {"candidates": [{"word": word, "note": "候选"} for word in words]},
                         ensure_ascii=False,
                     )
                 elif "[CURRENT SUGGESTION" in user:
@@ -495,6 +502,35 @@ class AIUnitTests(unittest.TestCase):
         self.assertEqual(word_result["usage"]["project"]["total_tokens"], 240)
         self.assertEqual(word_result["session_turns"], 1)
 
+        # Reopening without an explicit regenerate restores the saved result
+        # and does not call the model again.
+        calls_before = len(fake.calls)
+        restored_word = ai.suggest(
+            self.store,
+            self.pid,
+            {"round_id": self.rid, "base_digest": digest, "action": "word", "anchor": {"start": word["s"], "end": word["e"]}, "reuse": True},
+        )
+        self.assertTrue(restored_word["restored"])
+        self.assertFalse(restored_word["regenerated"])
+        self.assertEqual(len(fake.calls), calls_before)
+        self.assertEqual(restored_word["result"]["candidates"], word_result["result"]["candidates"])
+        self.assertEqual(restored_word["usage"]["request"]["calls"], 0)
+        # Ledgers written before candidate_pool/last_result existed can still
+        # be restored from their assistant history.
+        legacy_key = word_result["session_key"]
+        legacy = self.store.get_ai_session(self.pid, legacy_key)
+        legacy.pop("candidate_pool", None)
+        legacy.pop("last_result", None)
+        self.store.save_ai_session(self.pid, legacy_key, legacy)
+        legacy_restored = ai.suggest(
+            self.store,
+            self.pid,
+            {"round_id": self.rid, "base_digest": digest, "action": "word", "anchor": {"start": word["s"], "end": word["e"]}, "reuse": True},
+        )
+        self.assertTrue(legacy_restored["restored"])
+        self.assertEqual(legacy_restored["result"]["candidates"], word_result["result"]["candidates"])
+        self.assertEqual(len(fake.calls), calls_before)
+
         # Re-opening the same word/function in the same round reuses its
         # conversation instead of starting from zero.
         word_again = ai.suggest(
@@ -513,6 +549,22 @@ class AIUnitTests(unittest.TestCase):
         self.assertEqual(word_again["usage"]["request"]["card_calls"], 0)
         self.assertEqual(word_again["usage"]["round"]["calls"], 3)
         self.assertEqual(word_again["usage"]["round"]["total_tokens"], 360)
+        # Regenerating appends fresh candidates and keeps every old candidate.
+        self.assertEqual(len(word_again["result"]["candidates"]), 12)
+        self.assertEqual(word_again["result"]["candidates"][0]["word"], "Fresh")
+        self.assertEqual(word_again["new_candidate_count"], 6)
+        self.assertEqual(
+            [c["word"] for c in word_again["result"]["candidates"][6:]],
+            [c["word"] for c in word_result["result"]["candidates"]],
+        )
+        calls_before = len(fake.calls)
+        restored_pool = ai.suggest(
+            self.store,
+            self.pid,
+            {"round_id": self.rid, "base_digest": digest, "action": "word", "anchor": {"start": word["s"], "end": word["e"]}, "reuse": True},
+        )
+        self.assertEqual(restored_pool["result"]["candidates"], word_again["result"]["candidates"])
+        self.assertEqual(len(fake.calls), calls_before)
         # A sentence at the same clicked token is a different granularity and
         # therefore a separate session.
 
@@ -528,6 +580,15 @@ class AIUnitTests(unittest.TestCase):
         self.assertEqual(fake.tasks()[-1], "sentence")
         self.assertNotEqual(sentence_result["session_key"], word_result["session_key"])
         self.assertEqual(sentence_result["session_turns"], 1)
+        calls_before = len(fake.calls)
+        restored_sentence = ai.suggest(
+            self.store,
+            self.pid,
+            {"round_id": self.rid, "base_digest": digest, "action": "sentence", "anchor": {"start": word["s"], "end": word["e"]}, "reuse": True},
+        )
+        self.assertTrue(restored_sentence["restored"])
+        self.assertEqual(restored_sentence["result"]["replacement"], "Polished sentence.")
+        self.assertEqual(len(fake.calls), calls_before)
         # A follow-up prompt is stateless: it carries only the current suggestion and instruction.
         refined = ai.suggest(
             self.store,
@@ -551,6 +612,15 @@ class AIUnitTests(unittest.TestCase):
         self.assertIn("再短一点", refine_prompt)
         self.assertIn("Polished sentence.", refine_prompt)
         self.assertTrue(any(m["role"] == "assistant" for m in fake.calls[-1]["messages"]))
+        calls_before = len(fake.calls)
+        restored_refined = ai.suggest(
+            self.store,
+            self.pid,
+            {"round_id": self.rid, "base_digest": digest, "action": "sentence", "anchor": {"start": word["s"], "end": word["e"]}, "reuse": True},
+        )
+        self.assertTrue(restored_refined["restored"])
+        self.assertEqual(restored_refined["result"]["replacement"], "Shorter polished sentence.")
+        self.assertEqual(len(fake.calls), calls_before)
         _, explain_word = self._token(units, "This is the first paragraph", "explains")
         paragraph = ai.suggest(
             self.store,
@@ -576,6 +646,28 @@ class AIUnitTests(unittest.TestCase):
         )
         self.assertEqual(custom["scope"]["kind"], "custom:paragraphs")
         self.assertEqual(custom["result"]["replacement"], "Combined custom text.")
+        calls_before = len(fake.calls)
+        restored_custom = ai.suggest(
+            self.store,
+            self.pid,
+            {
+                "round_id": self.rid,
+                "base_digest": digest,
+                "action": "custom",
+                "anchor": {"start": second_word["s"], "end": third_word["e"]},
+                "reuse": True,
+            },
+        )
+        self.assertTrue(restored_custom["restored"])
+        self.assertEqual(restored_custom["result"]["replacement"], "Combined custom text.")
+        self.assertEqual(len(fake.calls), calls_before)
+        miss_custom = ai.suggest(
+            self.store,
+            self.pid,
+            {"round_id": self.rid, "base_digest": digest, "action": "custom", "anchor": {"start": second_word["s"], "end": second_word["e"]}, "reuse": True},
+        )
+        self.assertTrue(miss_custom["restore_miss"])
+        self.assertEqual(len(fake.calls), calls_before)
         before = text
         expected = custom["scope"]["text"]
         applied = ai.apply_suggestion(

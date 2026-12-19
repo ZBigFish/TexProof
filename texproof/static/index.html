@@ -595,6 +595,32 @@
     </section>
   </div>
 
+  <!-- 将当前段落回退到历史版本 -->
+  <div id="revertModal" class="modal-layer" hidden>
+    <div class="modal-backdrop" data-close-modal="revertModal"></div>
+    <section class="modal revert-modal" role="dialog" aria-modal="true" aria-labelledby="revertTitle">
+      <button class="icon-btn modal-close" type="button" data-close-modal="revertModal" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+      <span class="eyebrow">REVERT PASSAGE <i></i> 选择性回退</span>
+      <h2 id="revertTitle">把这一段，退回某个历史版本。</h2>
+      <p class="modal-lead">只回退当前点击位置所在的这一段，其他位置不动。选择一个历史版本，预览它的对应段落，再确认回退。修改会写入最新版本（如果当前最新版还是只读版本，会自动创建工作副本）。</p>
+      <div class="revert-current">
+        <span class="ai-section-label"><span>当前段落</span><small>将被替换为所选版本的内容</small></span>
+        <pre id="revertCurrentPreview" class="ai-source-preview"></pre>
+      </div>
+      <span class="ai-section-label revert-target-label"><span>回退到</span><small>对应段落有不同内容的版本才可选</small></span>
+      <div id="revertOptions" class="revert-options"></div>
+      <div id="revertError" class="form-error" role="alert" hidden></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-quiet" data-close-modal="revertModal">取消</button>
+        <button id="revertApplyBtn" type="button" class="btn btn-accent" disabled>
+          <span class="btn-label">回退到所选版本</span><span class="btn-spinner spinner" hidden></span>
+        </button>
+      </div>
+    </section>
+  </div>
+
   <!-- AI 设置 -->
   <div id="aiSettingsModal" class="modal-layer" hidden>
     <div class="modal-backdrop" data-close-modal="aiSettingsModal"></div>
@@ -753,7 +779,7 @@
         <section class="help-card">
           <span class="help-number">06</span>
           <h3>让 AI 先给建议，再由你确认</h3>
-          <p>点左下角齿轮打开「AI 设置」，填写 API、模型和思考档位；没配置时正文菜单里的润色项会保持灰色。在修订标记中单击当前文字，或拖选一段文字，菜单里可选「换词」「润色该句」「润色该段」「自定义所选」或「转到 TeX 编辑」。AI 只会给出预览，必须点「应用」才写回最新一轮的 <code>main.tex</code>；句/段/自定义还可以在预览中继续输入要求反复修改。同一轮、同一位置、同一功能的重新生成/继续修改会沿用同一段会话；每次生成后预览底部会列出本次、当前版本和全论文的 token、缓存命中与官网价估算。</p>
+          <p>点左下角齿轮打开「AI 设置」，填写 API、模型和思考档位；没配置时正文菜单里的润色项会保持灰色，但「删除该词」和「回退这处修改…」仍可使用。在修订标记中单击当前文字，或拖选一段文字，菜单里可选「换词」「删除该词」「润色该句」「润色该段」「自定义所选」「回退这处修改…」或「转到 TeX 编辑」。关闭抽屉后再次打开同一轮、同一位置、同一功能会恢复上次结果，不自动重新请求模型；想换一批结果点「重新生成」，换词会保留旧候选、新候选排前。每次生成后预览底部会列出本次、当前版本和全论文的 token、缓存命中与官网价估算。</p>
         </section>
       </div>
       <div class="shortcut-table" aria-label="键盘快捷键">

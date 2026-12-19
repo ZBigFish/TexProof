@@ -16,6 +16,7 @@ from texproof.diffing import compare_documents, diff_tokens
 from texproof.document import parse_document, tokenize_tex
 from texproof.review import _pdf_content_rect, build_review
 from texproof.server import make_server
+from texproof import edits as edit_service
 from texproof.store import Store, StoreError, compute_snapshot_digest, detect_main_file, validate_rel_path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -492,6 +493,118 @@ class StorageAndApiTests(unittest.TestCase):
         self.assertEqual(public["model"], "deepseek-flash")
         self.assertTrue(public["has_api_key"])
         self.assertNotIn("api_key", public)
+
+    def test_delete_word_removes_word_and_one_adjacent_space(self):
+        source = self.store.get_main_source(self.pid, self.r0)["text"]
+        start = source.index("old")
+        result = edit_service.delete_word(
+            self.store,
+            self.pid,
+            {
+                "round_id": self.r0,
+                "base_digest": self.project["rounds"][0]["digest"],
+                "start": start,
+                "end": start + 3,
+                "expected_text": "old",
+            },
+        )
+        self.assertTrue(result["created_copy"])
+        self.assertTrue(result["round"]["editable"])
+        new_text = self.store.get_main_source(self.pid, result["round"]["id"])["text"]
+        self.assertIn("Hello world.", new_text)
+        self.assertNotIn("Hello old world", new_text)
+        # Deleting inside an editable round does not create another version.
+        start2 = new_text.index("second")
+        second = edit_service.delete_word(
+            self.store,
+            self.pid,
+            {
+                "round_id": result["round"]["id"],
+                "base_digest": result["round"]["digest"],
+                "start": start2,
+                "end": start2 + len("second"),
+                "expected_text": "second",
+            },
+        )
+        self.assertFalse(second["created_copy"])
+        text2 = self.store.get_main_source(self.pid, second["round"]["id"])["text"]
+        self.assertIn("A paragraph remains stable.", text2)
+        # At punctuation, the preceding space is removed instead.
+        start3 = text2.index("stable")
+        third = edit_service.delete_word(
+            self.store,
+            self.pid,
+            {
+                "round_id": second["round"]["id"],
+                "base_digest": second["round"]["digest"],
+                "start": start3,
+                "end": start3 + len("stable"),
+                "expected_text": "stable",
+            },
+        )
+        text3 = self.store.get_main_source(self.pid, third["round"]["id"])["text"]
+        self.assertIn("A paragraph remains.", text3)
+        with self.assertRaises(StoreError) as stale:
+            edit_service.delete_word(
+                self.store,
+                self.pid,
+                {"round_id": second["round"]["id"], "base_digest": second["round"]["digest"], "start": start3, "end": start3 + 6, "expected_text": "stable"},
+            )
+        self.assertEqual(stale.exception.code, "source_changed")
+        with self.assertRaises(StoreError) as bad:
+            edit_service.delete_word(
+                self.store,
+                self.pid,
+                {"round_id": third["round"]["id"], "base_digest": third["round"]["digest"], "start": 0, "end": 1, "expected_text": " "},
+            )
+        self.assertEqual(bad.exception.code, "invalid_word_delete")
+
+    def test_revert_options_and_revert_passage_to_selected_version(self):
+        original = "The original paragraph explains the early method in detail."
+        first = "The first revised paragraph describes the improved method in detail."
+        latest = "The latest varied paragraph presents the final method in detail."
+        base = "This stable paragraph stays unchanged."
+        project = self.store.create_project(
+            "Revert Test",
+            {"main.tex": tex("\\section{Intro}\n" + original + "\n\n" + base + "\n").encode("utf-8")},
+        )
+        pid, rid0 = project["id"], project["rounds"][0]["id"]
+        rev1 = self.store.add_revision(pid, {"main.tex": tex("\\section{Intro}\n" + first + "\n\n" + base + "\n").encode("utf-8")}, label="第一轮")
+        rev2 = self.store.add_revision(pid, {"main.tex": tex("\\section{Intro}\n" + latest + "\n\n" + base + "\n").encode("utf-8")}, label="第二轮")
+        rid1, rid2 = rev1["rounds"][-1]["id"], rev2["rounds"][-1]["id"]
+        current_text = self.store.get_main_source(pid, rid2)["text"]
+        point = current_text.index("varied")
+        opts = edit_service.revert_options(self.store, pid, {"round_id": rid2, "start": point})
+        self.assertEqual([o["round_id"] for o in opts["options"]], [rid1, rid0])
+        self.assertTrue(all(o["available"] and o["changed"] for o in opts["options"]))
+        self.assertIn("first revised paragraph", opts["options"][0]["preview"])
+        self.assertIn("original paragraph", opts["options"][1]["preview"])
+        self.assertIn("latest varied paragraph", opts["current_preview"])
+        result = edit_service.revert_to_round(
+            self.store,
+            pid,
+            {"round_id": rid2, "base_digest": rev2["rounds"][-1]["digest"], "start": point, "source_round_id": rid0},
+        )
+        self.assertTrue(result["created_copy"])
+        self.assertEqual(result["reverted_from"]["round_id"], rid0)
+        new_rid = result["round"]["id"]
+        new_text = self.store.get_main_source(pid, new_rid)["text"]
+        self.assertIn(original, new_text)
+        self.assertIn(base, new_text)
+        self.assertNotIn("latest varied paragraph", new_text)
+        self.assertIn("latest varied paragraph", self.store.get_main_source(pid, rid2)["text"])
+        # A second revert can target a different historical version.
+        point = new_text.index("original paragraph")
+        second = edit_service.revert_to_round(
+            self.store,
+            pid,
+            {"round_id": new_rid, "base_digest": result["round"]["digest"], "start": point, "source_round_id": rid1},
+        )
+        self.assertFalse(second["created_copy"])
+        text2 = self.store.get_main_source(pid, new_rid)["text"]
+        self.assertIn(first, text2)
+        self.assertIn(base, text2)
+        self.assertNotIn(original, text2)
 
     def test_update_round_meta_only_changes_label_and_note(self):
         project = self.store.clone_latest_revision(self.pid, label="旧标题")
