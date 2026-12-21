@@ -20,6 +20,10 @@ from .document import Document, parse_document
 _SKIP_PARTS = {".git", ".svn", "__MACOSX", "node_modules", ".texproof", ".DS_Store", "Thumbs.db"}
 _SKIP_SUFFIXES = (".aux", ".log", ".out", ".fls", ".fdb_latexmk", ".synctex.gz", ".toc", ".lof", ".lot")
 DATA_FORMAT_VERSION = 2
+# Once a round is the latest one, a manually uploaded revision can be edited
+# in place just like a web working copy.  The untouched baseline and all
+# historical rounds stay read-only snapshots.
+EDITABLE_ORIGINS = {"upload", "manual_copy"}
 
 
 class StoreError(Exception):
@@ -367,9 +371,10 @@ class Store:
         if not path.is_file():
             raise StoreError("论文项目不存在。", 404, "project_not_found")
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            project = json.loads(path.read_text(encoding="utf-8"))
         except Exception as exc:
             raise StoreError(f"项目元数据损坏：{exc}", 500, "project_corrupt") from exc
+        return self._normalize_editable(project)
 
     def _write_project(self, project: dict[str, Any]) -> None:
         pdir = self._project_dir(project["id"])
@@ -378,12 +383,34 @@ class Store:
 
     @staticmethod
     def _write_project_to(pdir: Path, project: dict[str, Any]) -> None:
+        Store._normalize_editable(project)
         project.setdefault("format_version", DATA_FORMAT_VERSION)
         pdir.mkdir(parents=True, exist_ok=True)
         path = pdir / "project.json"
         tmp = pdir / f".project-{uuid.uuid4().hex}.tmp"
         tmp.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, path)
+
+    @staticmethod
+    def _normalize_editable(project: dict[str, Any]) -> dict[str, Any]:
+        """Derive editability from the latest round instead of stale flags.
+
+        Pre-1.3 projects may carry ``editable: false`` on their latest uploaded
+        round.  Normalizing on every read makes those projects editable
+        immediately without a destructive migration.
+        """
+        rounds = project.get("rounds")
+        if not isinstance(rounds, list):
+            return project
+        latest_id = rounds[-1].get("id") if rounds else None
+        for round_ in rounds:
+            if not isinstance(round_, dict):
+                continue
+            origin = round_.get("origin", "upload")
+            round_["editable"] = bool(
+                round_.get("id") == latest_id and origin in EDITABLE_ORIGINS
+            )
+        return project
 
     @staticmethod
     def _public_round(round_: dict[str, Any]) -> dict[str, Any]:
@@ -403,6 +430,7 @@ class Store:
         }
 
     def _public_project(self, project: dict[str, Any]) -> dict[str, Any]:
+        self._normalize_editable(project)
         root = project.get("root") or ""
         original_folder = project.get("original_folder") or root
         original_is_project = project.get("original_is_project")
@@ -733,7 +761,7 @@ class Store:
                     "file_count": sum(1 for _ in iter_files(root, skip_build=False)),
                     "bytes": sum(p.stat().st_size for _, p in iter_files(root, skip_build=False)),
                     "is_demo": False,
-                    "editable": False,
+                    "editable": True,
                     "origin": "upload",
                 }
                 for old_round in project["rounds"]:
@@ -794,7 +822,7 @@ class Store:
         if latest["id"] != rid:
             raise StoreError("只有最新一轮可以编辑；历史版本保持只读。", 409, "round_readonly")
         if not latest.get("editable"):
-            raise StoreError("这一轮来自上传或历史快照，不能直接改动。请先点「复制最新版继续修订」创建工作副本。", 409, "round_readonly")
+            raise StoreError("这一轮是原稿基准或只读快照，不能直接改动。请先点「复制最新版继续修订」创建工作副本。", 409, "round_readonly")
         return latest
 
     def get_main_source(self, pid: str, rid: str) -> dict[str, Any]:
@@ -811,7 +839,7 @@ class Store:
         }
 
     def save_main_source(self, pid: str, rid: str, text: str) -> dict[str, Any]:
-        """Atomically write edited source into the latest manual working copy."""
+        """Atomically write edited source into the latest editable round."""
         if not isinstance(text, str):
             raise StoreError("源码内容必须是文本。", 400, "invalid_source")
         data = text.encode("utf-8")
@@ -1067,8 +1095,9 @@ class Store:
         """Delete the latest manual working copy, e.g. after an accidental copy.
 
         Only the latest round with origin=manual_copy can be deleted.  The
-        previous latest manual copy becomes editable again; uploads and the
-        original snapshot are never deletable here.
+        previous latest editable round (a working copy or uploaded revision)
+        becomes editable again; uploads and the original snapshot are never
+        deletable here.
         """
         with self._lock:
             project = self._read_project(pid)
@@ -1082,7 +1111,7 @@ class Store:
             project["rounds"].pop()
             if project["rounds"]:
                 previous = project["rounds"][-1]
-                previous["editable"] = previous.get("origin") == "manual_copy"
+                previous["editable"] = previous.get("origin", "upload") in EDITABLE_ORIGINS
             project["updated_at"] = now_iso()
             self._write_project(project)
             card_path = self._project_dir(pid) / "ai_card.json"
@@ -1112,11 +1141,12 @@ class Store:
     ) -> dict[str, Any]:
         """Replace one exact source range in the latest round.
 
-        If the latest round is still an uploaded snapshot, a new editable
-        working copy is created atomically before applying the patch.  Older
-        history can never be patched.  The base digest and the expected text at
-        the range both have to match, preventing stale suggestions from landing
-        in a different version of the manuscript.
+        The latest uploaded revision or manual working copy is editable
+        directly.  If the latest round is still a read-only original baseline,
+        a new editable working copy is created atomically before applying the
+        patch.  Older history can never be patched.  The base digest and the
+        expected text at the range both have to match, preventing stale
+        suggestions from landing in a different version of the manuscript.
         """
         if not isinstance(replacement, str):
             raise StoreError("替换内容必须是文本。", 400, "invalid_patch")

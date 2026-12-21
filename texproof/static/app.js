@@ -466,7 +466,8 @@ function renderShell() {
   $("#addRevisionBtn").querySelector("small").textContent = "叠加到当前最新版本";
   $("#duplicateRoundBtn").disabled = false;
   $("#duplicateRoundBtn").classList.remove("is-busy");
-  $("#duplicateRoundBtn").title = `复制最新版「${p.rounds[p.rounds.length - 1].label}」为新的可编辑工作副本`;
+  const latestRound = p.rounds[p.rounds.length - 1];
+  $("#duplicateRoundBtn").title = `复制最新版「${latestRound.label}」为新的一轮可编辑副本` + (latestRound.editable ? "（当前最新版已可直接编辑；复制会另起一轮相同内容）" : "");
   $("#exportTexLink").href = `/api/projects/${encodeURIComponent(p.id)}/rounds/${encodeURIComponent(r.id)}/download/main`;
   $("#exportZipLink").href = `/api/projects/${encodeURIComponent(p.id)}/rounds/${encodeURIComponent(r.id)}/download/zip`;
   $("#printHeaderMeta").textContent = `${p.title} · ${r.label} · ${new Date().toLocaleDateString("zh-CN")}`;
@@ -1242,13 +1243,14 @@ function updateSourceUI() {
   ta.readOnly = loading || !editable;
   if (fileLabel) fileLabel.textContent = mainFile;
   if (sourcePill) {
-    sourcePill.textContent = loading ? "正在读取" : editable ? "可编辑工作副本" : (state.sourceError && !loaded ? "读取失败" : "只读版本");
+    const editableLabel = state.round && state.round.origin === "upload" ? "可编辑上传版" : "可编辑工作副本";
+    sourcePill.textContent = loading ? "正在读取" : editable ? editableLabel : (state.sourceError && !loaded ? "读取失败" : "只读版本");
     sourcePill.classList.toggle("is-readonly", loading || !editable);
   }
   const sub = document.getElementById("sourceEditorSub");
   if (sub) {
     sub.textContent = editable
-      ? "修改只写入这一轮的工作副本；旧版本和其他轮次不会被改动。"
+      ? "修改只写入这一轮的最新版本；旧版本和其他轮次不会被改动。"
       : "这一版仅用于查看源码。需要继续修改时，请复制最新版为新的工作副本。";
   }
   if (notice) {
@@ -1259,10 +1261,10 @@ function updateSourceUI() {
       const isLatest = Boolean(latest && state.round && latest.id === state.round.id);
       document.getElementById("sourceReadonlyTitle").textContent = state.round && state.round.seq === 0
         ? "原稿基准只读"
-        : (isLatest ? "最新版来自文件夹导入，暂为只读" : "历史版本为只读");
-      document.getElementById("sourceReadonlyText").textContent = isLatest
-        ? "要直接修改这一版，请用「复制最新版继续修订」创建一个可编辑工作副本。"
-        : "只有新的最新工作副本可以写入 main.tex；文件夹导入的版本与历史快照始终保持原样。";
+        : (isLatest ? "最新版本为只读" : "历史版本为只读");
+      document.getElementById("sourceReadonlyText").textContent = state.round && state.round.seq === 0
+        ? "原稿是审阅基准，不能在网页里直接改写；请用「复制最新版继续修订」创建可编辑工作副本。"
+        : "只有最新一轮可以写入 main.tex；历史版本始终保持只读快照。";
     }
   }
   if (copyBtn) copyBtn.disabled = state.cloningRound || state.uploading;
@@ -1518,7 +1520,7 @@ async function deleteLatestWorkingCopy() {
   const message = [
     `删除最新工作副本「${latest.label}」${editedNote}？`,
     "这一轮快照会从本机项目中移除，无法恢复。",
-    "前面的版本会成为最新版本；如果它也是手动工作副本，会恢复为可编辑。",
+    "前面的版本会成为最新版本；如果它是最新上传版或工作副本，会恢复为可编辑。",
   ].join("\n\n");
   if (!window.confirm(message)) return;
   const pid = state.project.id;
@@ -4318,7 +4320,7 @@ async function submitFolderRevision(event) {
     savePrefs();
     toggleRail(false);
     await enterSelection(updated, latest);
-    toast(`已添加「${latest.label}」：文件夹内容已复制到项目的 .texproof 快照中。`, "success", 5000);
+    toast(`已添加「${latest.label}」：这一版是最新版本，可直接切到「修订后tex」继续修改，修改会与上一版对照。`, "success", 5600);
     announceCardUpdate(res.card_update);
   } catch (err) {
     setFolderError("folderRevisionError", err.message || "添加新版本失败。");

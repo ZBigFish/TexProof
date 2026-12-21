@@ -309,6 +309,86 @@ class StorageAndApiTests(unittest.TestCase):
             self.store.save_main_source(self.pid, new_rid, changed_text + "\nMore text\n")
         self.assertEqual(ro.exception.code, "round_readonly")
 
+    def test_latest_uploaded_revision_is_editable_and_compares_with_previous(self):
+        original = "\\section{Intro}\nHello old world.\n"
+        uploaded = "\\section{Intro}\nHello freshly uploaded world.\n"
+        project = self.store.create_project("Upload Edit", {"main.tex": tex(original).encode("utf-8")})
+        pid, base_rid = project["id"], project["rounds"][0]["id"]
+        base_bytes = self.store.get_main_source(pid, base_rid)["text"]
+        uploaded_project = self.store.add_revision(pid, {"main.tex": tex(uploaded).encode("utf-8")}, label="上传的第二轮")
+        rid = uploaded_project["rounds"][-1]["id"]
+        self.assertEqual(uploaded_project["rounds"][-1]["origin"], "upload")
+        self.assertTrue(uploaded_project["rounds"][-1]["editable"])
+        self.assertFalse(uploaded_project["rounds"][0]["editable"])
+        self.assertTrue(self.store.get_main_source(pid, rid)["editable"])
+        edited_text = uploaded.replace("freshly uploaded", "directly edited uploaded")
+        saved = self.store.save_main_source(pid, rid, edited_text)
+        self.assertTrue(saved["ok"])
+        self.assertEqual(saved["round"]["id"], rid)
+        self.assertEqual(saved["round"]["origin"], "upload")
+        self.assertEqual(len(saved["project"]["rounds"]), 2)  # no hidden copy
+        self.assertEqual(self.store.get_main_source(pid, base_rid)["text"], base_bytes)
+        review = build_review(self.store, pid, rid, "previous")
+        self.assertGreater(review["stats"]["changes"], 0)
+        self.assertIn("directly edited uploaded", self.store.get_main_source(pid, rid)["text"])
+        # The local patch path writes the uploaded latest round in place too.
+        actual = self.store.get_main_source(pid, rid)["text"]
+        word = "directly"
+        start = actual.index(word)
+        patched = self.store.apply_main_patch(
+            pid,
+            rid,
+            start,
+            start + len(word),
+            word,
+            "explicitly",
+            base_digest=saved["round"]["digest"],
+        )
+        self.assertFalse(patched["created_copy"])
+        self.assertEqual(patched["round"]["id"], rid)
+        self.assertEqual(len(patched["project"]["rounds"]), 2)
+        self.assertIn("explicitly edited uploaded", self.store.get_main_source(pid, rid)["text"])
+        # Once a newer revision arrives, the edited upload becomes a read-only snapshot.
+        newer = self.store.add_revision(pid, {"main.tex": tex("\\section{Intro}\nBrand new chapter.\n").encode("utf-8")})
+        self.assertEqual(len(newer["rounds"]), 3)
+        self.assertFalse(newer["rounds"][1]["editable"])
+        self.assertTrue(newer["rounds"][2]["editable"])
+        self.assertFalse(self.store.get_main_source(pid, rid)["editable"])
+        with self.assertRaises(StoreError) as ro:
+            self.store.save_main_source(pid, rid, edited_text + "\nmore\n")
+        self.assertEqual(ro.exception.code, "round_readonly")
+
+    def test_existing_upload_latest_flag_is_normalized_on_read_and_copy_delete(self):
+        project = self.store.create_project("Normalize Upload", {"main.tex": tex("\\section{Intro}\nOriginal wording.\n").encode("utf-8")})
+        pid = project["id"]
+        rev = self.store.add_revision(pid, {"main.tex": tex("\\section{Intro}\nUploaded wording.\n").encode("utf-8")})
+        rid = rev["rounds"][-1]["id"]
+        # Simulate a project last written by TexProof 1.2.0: latest upload marked false.
+        raw_path = self.store._project_dir(pid) / "project.json"
+        raw = json.loads(raw_path.read_text(encoding="utf-8"))
+        raw["rounds"][-1]["editable"] = False
+        raw_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+        reopened = Store(self.tmp / "data", None)
+        listed = next(p for p in reopened.list_projects() if p["id"] == pid)
+        self.assertTrue(listed["rounds"][-1]["editable"])
+        loaded = reopened.get_project(pid)
+        self.assertTrue(loaded["rounds"][-1]["editable"])
+        self.assertTrue(reopened.get_main_source(pid, rid)["editable"])
+        saved = reopened.save_main_source(pid, rid, "\\section{Intro}\nUploaded wording, then edited.\n")
+        self.assertTrue(saved["ok"])
+        stored = json.loads(raw_path.read_text(encoding="utf-8"))
+        self.assertTrue(stored["rounds"][-1]["editable"])
+        # A manual copy is still deletable; deleting it revives the uploaded
+        # previous round's editability instead of leaving it read-only.
+        copied = reopened.clone_latest_revision(pid)
+        copy_rid = copied["rounds"][-1]["id"]
+        self.assertFalse(copied["rounds"][-2]["editable"])
+        self.assertTrue(copied["rounds"][-1]["editable"])
+        restored = reopened.delete_latest_working_copy(pid, copy_rid)
+        self.assertTrue(restored["rounds"][-1]["editable"])
+        self.assertEqual(restored["rounds"][-1]["origin"], "upload")
+        self.assertTrue(reopened.save_main_source(pid, rid, "\\section{Intro}\nEditable again.\n")["ok"])
+
     def test_delete_latest_manual_copy_and_http_route(self):
         first = self.store.clone_latest_revision(self.pid)
         rid1 = first["rounds"][-1]["id"]
@@ -585,14 +665,15 @@ class StorageAndApiTests(unittest.TestCase):
             pid,
             {"round_id": rid2, "base_digest": rev2["rounds"][-1]["digest"], "start": point, "source_round_id": rid0},
         )
-        self.assertTrue(result["created_copy"])
+        self.assertFalse(result["created_copy"])  # the latest upload is editable in place
         self.assertEqual(result["reverted_from"]["round_id"], rid0)
         new_rid = result["round"]["id"]
+        self.assertEqual(new_rid, rid2)
         new_text = self.store.get_main_source(pid, new_rid)["text"]
         self.assertIn(original, new_text)
         self.assertIn(base, new_text)
         self.assertNotIn("latest varied paragraph", new_text)
-        self.assertIn("latest varied paragraph", self.store.get_main_source(pid, rid2)["text"])
+        self.assertNotIn("latest varied paragraph", self.store.get_main_source(pid, rid2)["text"])
         # A second revert can target a different historical version.
         point = new_text.index("original paragraph")
         second = edit_service.revert_to_round(
