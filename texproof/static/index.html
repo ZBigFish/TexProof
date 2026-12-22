@@ -169,6 +169,7 @@
             <div class="scope-switch" role="group" aria-label="比较范围">
               <button type="button" data-scope="previous" class="is-active">较上一轮</button>
               <button type="button" data-scope="cumulative">对照原稿</button>
+              <select id="scopeVersionSelect" aria-label="对比其他历史版本" title="选择任意更早的版本作为比较基准"></select>
             </div>
             <div class="change-nav" aria-label="逐处导航">
               <button id="prevChangeBtn" type="button" class="icon-btn icon-btn-small" aria-label="上一处修订" title="上一处修订（K）">
@@ -759,7 +760,7 @@
             <div><span class="legend-swatch swatch-del">删去</span><span>红色删除线：这一轮拿掉的内容</span></div>
             <div><span class="legend-swatch swatch-move">移动</span><span>紫色：整块换了位置；仍可点回原位置</span></div>
           </div>
-          <p>顶部「修订后 / 原稿」可暂时收起标记，分别只看新版或旧版；「修订后tex」用于查看和编辑这一版的 LaTeX 源码。四个视图来回切换会保持同一处阅读位置，不会自动回到第一页。</p>
+          <p>顶部「修订后 / 原稿」可暂时收起标记，分别只看新版或旧版；「修订后tex」用于查看和编辑这一版的 LaTeX 源码。四个视图来回切换会保持同一处阅读位置，不会自动回到第一页。比较范围除了「较上一轮」和「对照原稿」，还可以在右侧下拉框里任选一个更早的版本作为基准；摘要和 PDF 校样都会按所选的两版重新计算，刷新后仍会记住。</p>
         </section>
         <section class="help-card">
           <span class="help-number">03</span>

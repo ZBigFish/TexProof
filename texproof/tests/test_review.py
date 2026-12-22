@@ -239,6 +239,36 @@ class StorageAndApiTests(unittest.TestCase):
         self.assertEqual(len(rev["rounds"]), 2)
         self.assertEqual(self.store.changed_assets(self.pid, self.r0, rev["rounds"][1]["id"]), [])
 
+    def test_review_can_compare_any_earlier_selected_version(self):
+        project = self.store.create_project(
+            "Arbitrary Base",
+            {"main.tex": tex("\\section{Intro}\nAlpha one.\n").encode("utf-8")},
+        )
+        pid = project["id"]
+        p = project
+        for line in ("Alpha one. Beta two.", "Alpha one. Beta two. Gamma three.", "Alpha one. Beta two. Gamma three. Delta four."):
+            p = self.store.add_revision(pid, {"main.tex": tex("\\section{Intro}\n" + line + "\n").encode("utf-8")})
+        rounds = p["rounds"]
+        self.assertEqual(len(rounds), 4)
+        rid0, rid1, rid2, rid3 = [r["id"] for r in rounds]
+        chosen = build_review(self.store, pid, rid3, rid1)
+        self.assertEqual(chosen["scope"], rid1)
+        self.assertEqual(chosen["from_round"]["id"], rid1)
+        self.assertEqual(chosen["to_round"]["id"], rid3)
+        self.assertFalse(chosen["is_same"])
+        self.assertGreater(chosen["stats"]["changes"], 0)
+        self.assertEqual(build_review(self.store, pid, rid3, rid2)["from_round"]["id"], rid2)
+        self.assertEqual(build_review(self.store, pid, rid3, "cumulative")["from_round"]["id"], rid0)
+        with self.assertRaises(StoreError) as self_scope:
+            build_review(self.store, pid, rid3, rid3)
+        self.assertEqual(self_scope.exception.code, "invalid_scope")
+        with self.assertRaises(StoreError) as future_scope:
+            build_review(self.store, pid, rid2, rid3)
+        self.assertEqual(future_scope.exception.code, "invalid_scope")
+        with self.assertRaises(StoreError) as missing_scope:
+            build_review(self.store, pid, rid3, "r-000000000000")
+        self.assertEqual(missing_scope.exception.code, "round_not_found")
+
     def test_create_project_from_original_and_revised_pair_is_atomic(self):
         original = {
             "main.tex": tex("\\section{Intro}\nThe original sentence stays.\n").encode(),

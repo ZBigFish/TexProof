@@ -300,7 +300,9 @@ async function init() {
   loadingMarkup = $("#reviewLoading").innerHTML;
   bindEvents();
   const prefs = readJsonStorage("texproof:prefs", {});
-  if (["previous", "cumulative"].includes(prefs.scope)) state.scope = prefs.scope;
+  if (["previous", "cumulative"].includes(prefs.scope) || (typeof prefs.scope === "string" && /^r-[0-9a-f]+$/.test(prefs.scope))) {
+    state.scope = prefs.scope;
+  }
   if (["markup", "revised", "original"].includes(prefs.mode)) state.mode = prefs.mode;
   state.focusOnly = prefs.focusOnly === true;
   syncModeButtons();
@@ -376,6 +378,7 @@ function enterSelection(project, round, { closeModals = true } = {}) {
   resetSourceState();
   state.project = project;
   state.round = round;
+  normalizeScopeForSelection(state.project, state.round);
   state.activeChange = null;
   state.proof = null;
   state.proofVariant = null;
@@ -431,6 +434,7 @@ async function chooseRound(rid) {
   if (!round) return;
   resetSourceState();
   state.round = round;
+  normalizeScopeForSelection(state.project, state.round);
   state.activeChange = null;
   state.proof = null;
   state.proofVariant = null;
@@ -528,6 +532,7 @@ function renderToolbarState() {
     b.classList.toggle("is-active", b.dataset.scope === state.scope);
     b.disabled = r.seq === 0 || state.mode === "source";
   });
+  renderScopeVersionSelect();
   syncModeButtons();
   const focus = $("#focusToggle");
   const hasChanges = Boolean(review && review.changes && review.changes.length);
@@ -706,7 +711,10 @@ function renderSummary() {
     }
     return;
   }
-  const scopeText = state.scope === "cumulative" ? "累计对照原稿" : "相较上一轮";
+  const scope = r.scope || state.scope;
+  const scopeText = scope === "cumulative"
+    ? "累计对照原稿"
+    : (scope === "previous" ? "相较上一轮" : `对比「${r.from_round.label}」`);
   title.replaceChildren(document.createTextNode(scopeText + "，共发现 "), el("strong", "", String(n)), document.createTextNode(" 处修订"));
   subline.textContent = `${reviewRangeText()} · 主文件 ${r.main_file}` + (stats.by_type && stats.by_type.modified ? "" : "");
   for (const type of TYPE_ORDER) {
@@ -990,10 +998,71 @@ async function setMode(mode) {
   sourceOriginView = null;
 }
 
+function normalizeScopeForSelection(project, round) {
+  if (!project || !round) return;
+  const rounds = project.rounds || [];
+  const toIndex = rounds.findIndex((r) => r.id === round.id);
+  const wasCustom = !["previous", "cumulative"].includes(state.scope);
+  let next = state.scope;
+  if (wasCustom) {
+    const fromIndex = rounds.findIndex((r) => r.id === state.scope);
+    if (toIndex <= 0 || fromIndex < 0 || fromIndex >= toIndex) next = "previous";
+    else if (fromIndex === toIndex - 1) next = "previous";
+    else if (fromIndex === 0) next = "cumulative";
+  }
+  if (next !== state.scope) {
+    state.scope = next;
+    savePrefs();
+    if (wasCustom) toast("所选对比版本已不在当前版本之前，已切回更合适的比较范围。", "info", 3800);
+  }
+}
+
+function renderScopeVersionSelect() {
+  const select = $("#scopeVersionSelect");
+  if (!select) return;
+  const project = state.project;
+  const round = state.round;
+  const others = [];
+  if (project && round) {
+    const index = project.rounds.findIndex((r) => r.id === round.id);
+    // Skip the immediate previous (its own button) and the baseline
+    // (the "对照原稿" button); every other earlier round is selectable.
+    for (let i = index - 2; i > 0; i -= 1) others.push(project.rounds[i]);
+  }
+  select.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = others.length ? "对比其他版本…" : ((project && round && round.seq > 0) ? "没有其他历史版本" : "对比其他版本…");
+  select.appendChild(placeholder);
+  others.forEach((r) => {
+    const opt = document.createElement("option");
+    opt.value = r.id;
+    opt.textContent = `第 ${r.seq} 轮 · ${r.label}`;
+    select.appendChild(opt);
+  });
+  const custom = Boolean(project && round && !["previous", "cumulative"].includes(state.scope)
+    && others.some((r) => r.id === state.scope));
+  select.value = custom ? state.scope : "";
+  select.disabled = !project || !round || !others.length || round.seq === 0 || state.mode === "source";
+  select.classList.toggle("is-active", custom);
+  select.title = custom
+    ? `当前对比：${(project.rounds.find((r) => r.id === state.scope) || {}).label || ""}`
+    : (others.length ? "选择任意更早的版本作为比较基准" : "没有其他更早版本；可用上面的两个按钮");
+}
+
 async function setScope(scope) {
-  if (!["previous", "cumulative"].includes(scope) || state.scope === scope) return;
-  if (!state.round || state.round.seq === 0) return;
+  if (!state.project || !state.round || state.round.seq === 0) return;
   if (state.mode === "source") return;
+  if (!["previous", "cumulative"].includes(scope)) {
+    const rounds = state.project.rounds || [];
+    const toIndex = rounds.findIndex((r) => r.id === state.round.id);
+    const fromIndex = rounds.findIndex((r) => r.id === scope);
+    if (!(toIndex > 0 && fromIndex >= 0 && fromIndex < toIndex)) {
+      renderScopeVersionSelect();
+      return;
+    }
+  }
+  if (state.scope === scope) return;
   state.scope = scope;
   savePrefs();
   await loadReview();
@@ -4656,6 +4725,11 @@ function bindEvents() {
   // Topbar and mode controls.
   $$(".view-tab").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   $$(".scope-switch button").forEach((b) => b.addEventListener("click", () => setScope(b.dataset.scope)));
+  $("#scopeVersionSelect").addEventListener("change", async (event) => {
+    const scope = event.target.value;
+    if (!scope) { renderScopeVersionSelect(); return; }
+    await setScope(scope);
+  });
   $$(".display-switch button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
   $("#focusToggle").addEventListener("change", (event) => setFocusOnly(event.target.checked));
   $("#prevChangeBtn").addEventListener("click", () => goRelativeChange(-1));

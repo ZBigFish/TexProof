@@ -13,16 +13,23 @@ from .store import Store, StoreError
 
 
 def _select_rounds(project: dict[str, Any], to_rid: str, scope: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    to_round = next((r for r in project["rounds"] if r["id"] == to_rid), None)
+    rounds = project["rounds"]
+    to_round = next((r for r in rounds if r["id"] == to_rid), None)
     if to_round is None:
         raise StoreError("修订版本不存在。", 404, "round_not_found")
-    if scope not in ("previous", "cumulative"):
-        raise StoreError("scope 只能是 previous 或 cumulative。")
+    to_index = rounds.index(to_round)
     if scope == "previous":
-        from_round = project["rounds"][max(0, to_round["seq"] - 1)]
-    else:
-        from_round = project["rounds"][0]
-    return from_round, to_round
+        return rounds[max(0, to_index - 1)], to_round
+    if scope == "cumulative":
+        return rounds[0], to_round
+    if not isinstance(scope, str) or not scope:
+        raise StoreError("请选择要对比的历史版本。", 400, "invalid_scope")
+    from_index = next((i for i, r in enumerate(rounds) if r["id"] == scope), None)
+    if from_index is None:
+        raise StoreError("要对比的历史版本不存在。", 404, "round_not_found")
+    if from_index >= to_index:
+        raise StoreError("只能与当前版本之前的版本比较。请选择更早的版本。", 400, "invalid_scope")
+    return rounds[from_index], to_round
 
 
 def _pdf_content_rect(page: Any) -> Any:
