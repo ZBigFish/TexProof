@@ -220,7 +220,7 @@ API Key 只保存在本机 `.texproof/ai_settings.json`，不会通过读取设�
 - **本次修改**：当前最新版本（最左边选中的这一轮）的全部调用累计；
 - **本论文全部**：项目内所有版本与背景卡的调用累计。
 
-每条记录含输入、输出、总 token、缓存命中、是否上报缓存、是否官方定价、调用时的北京时间与峰谷状态。记录保存在项目文件夹的 `.texproof/ai_ledger.json`（背景卡在同目录的 `ai_card.json`，API 配置在全局 `~/.texproof/ai_settings.json`）；删除一轮工作副本不会从“本论文全部”里抹掉已经发生的调用，但当前版本累计只筛选当前轮次。自动背景卡生成/更新和手动刷新一样，会按调用时的协议与 usage 记入对应版本。
+每条记录含输入、输出、总 token、缓存命中、是否上报缓存、是否官方定价、调用时的北京时间与峰谷状态。记录保存在项目文件夹的 `.texproof/ai_ledger.json`（背景卡在同目录的 `ai_card.json`，API 配置在全局 `~/.texproof/ai_settings.json`）；删除最新一轮（上传修订或工作副本）不会从“本论文全部”里抹掉已经发生的调用，但当前版本累计只筛选剩余版本的记录。自动背景卡生成/更新和手动刷新一样，会按调用时的协议与 usage 记入对应版本。
 
 **费用只在下面的条件同时成立时估算**：接口主机名为 `api.deepseek.com`、模型属于已知的 DeepSeek 官方模型（`deepseek-flash`、`deepseek-v4-pro` 及其当前/旧别名）。独立端点或未知模型只显示 token。计费单价来自 [DeepSeek 模型 & 价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)（2026-12-18 查阅）：
 

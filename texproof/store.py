@@ -1092,12 +1092,12 @@ class Store:
         return text, project, round_
 
     def delete_latest_working_copy(self, pid: str, rid: str) -> dict[str, Any]:
-        """Delete the latest manual working copy, e.g. after an accidental copy.
+        """Delete the latest editable round (upload or manual working copy).
 
-        Only the latest round with origin=manual_copy can be deleted.  The
-        previous latest editable round (a working copy or uploaded revision)
-        becomes editable again; uploads and the original snapshot are never
-        deletable here.
+        Manually uploaded revisions can be edited after upload, so they also
+        need a "discard this pass" action.  Only the latest non-baseline round
+        can be deleted; earlier snapshots and the original baseline are never
+        deletable here, and the previous editable round becomes latest.
         """
         with self._lock:
             project = self._read_project(pid)
@@ -1105,9 +1105,9 @@ class Store:
                 raise StoreError("项目没有可删除的版本。", 404, "round_not_found")
             latest = project["rounds"][-1]
             if latest["id"] != rid:
-                raise StoreError("只能删除项目的最新工作副本；上传稿和历史版本不可删除。", 409, "round_not_latest")
-            if latest.get("origin") != "manual_copy":
-                raise StoreError("只能删除由「复制最新版继续修订」创建的工作副本；原稿与上传稿不能删除。", 409, "round_not_deletable")
+                raise StoreError("只能删除项目的最新一轮；更早的历史版本不可删除。", 409, "round_not_latest")
+            if latest.get("origin") not in EDITABLE_ORIGINS or len(project["rounds"]) <= 1:
+                raise StoreError("只能删除最新一轮的上传修订或网页工作副本；原稿基准不能删除。", 409, "round_not_deletable")
             project["rounds"].pop()
             if project["rounds"]:
                 previous = project["rounds"][-1]

@@ -1564,12 +1564,17 @@ function syncDeleteLatestCopyButton() {
   const rounds = state.project ? state.project.rounds || [] : [];
   const latest = rounds[rounds.length - 1];
   const canDelete = Boolean(
-    latest && latest.origin === "manual_copy" && rounds.length > 1
+    latest && ["upload", "manual_copy"].includes(latest.origin) && rounds.length > 1
   );
   btn.hidden = !canDelete;
   btn.disabled = !canDelete || state.cloningRound || state.deletingCopy || state.uploading;
   if (canDelete) {
-    btn.title = `删除最新工作副本「${latest.label}」并回到上一版（会要求确认）`;
+    const isUpload = latest.origin === "upload";
+    const titleNode = btn.querySelector("strong");
+    const subNode = btn.querySelector("small");
+    if (titleNode) titleNode.textContent = isUpload ? "删除最新上传版本" : "删除刚复制的工作副本";
+    if (subNode) subNode.textContent = isUpload ? "丢弃这一版，回到上一版" : "误触复制时撤销，回到上一版";
+    btn.title = `删除${isUpload ? "最新上传版本" : "最新工作副本"}「${latest.label}」并回到上一版（会要求确认）`;
   }
 }
 
@@ -1577,7 +1582,7 @@ async function deleteLatestWorkingCopy() {
   if (!state.project || state.deletingCopy) return;
   const rounds = state.project.rounds || [];
   const latest = rounds[rounds.length - 1];
-  if (!latest || latest.origin !== "manual_copy" || rounds.length <= 1) return;
+  if (!latest || !["upload", "manual_copy"].includes(latest.origin) || rounds.length <= 1) return;
   if (state.sourceDirty || state.sourceFlushPromise) {
     const saved = await flushSourceSave();
     if (!saved) {
@@ -1585,11 +1590,12 @@ async function deleteLatestWorkingCopy() {
       return;
     }
   }
+  const kind = latest.origin === "upload" ? "最新上传版本" : "最新工作副本";
   const editedNote = latest.edited_at ? "（包含网页里保存过的修改）" : "";
   const message = [
-    `删除最新工作副本「${latest.label}」${editedNote}？`,
-    "这一轮快照会从本机项目中移除，无法恢复。",
-    "前面的版本会成为最新版本；如果它是最新上传版或工作副本，会恢复为可编辑。",
+    `删除${kind}「${latest.label}」${editedNote}？`,
+    "这一轮快照会从本机项目中移除，包括网页里对它的所有修改，无法恢复。",
+    "前面的版本会成为最新版本；如果它是上传的修订或网页工作副本，会恢复为可编辑。",
   ].join("\n\n");
   if (!window.confirm(message)) return;
   const pid = state.project.id;
@@ -1611,9 +1617,9 @@ async function deleteLatestWorkingCopy() {
     }
     state.deletingCopy = false;
     await enterSelection(updated, target);
-    toast(`已删除工作副本「${latest.label}」，已回到上一版。`, "success", 4200);
+    toast(`已删除${kind}「${latest.label}」，已回到上一版。`, "success", 4200);
   } catch (err) {
-    toast("删除工作副本失败：" + (err.message || "未知错误"), "error", 6000);
+    toast("删除版本失败：" + (err.message || "未知错误"), "error", 6000);
   } finally {
     state.deletingCopy = false;
     syncDeleteLatestCopyButton();

@@ -452,13 +452,51 @@ class StorageAndApiTests(unittest.TestCase):
         with self.assertRaises(StoreError) as baseline:
             self.store.delete_latest_working_copy(self.pid, self.r0)
         self.assertEqual(baseline.exception.code, "round_not_deletable")
-        # Uploaded rounds are snapshots and must not be deletable by this action.
+        # The latest uploaded revision can be discarded like a working copy;
+        # the original baseline still cannot be deleted.
         uploaded = self.store.add_revision(self.pid, {"main.tex": tex("\\section{Intro}\nUploaded round.\n").encode()})
         uploaded_rid = uploaded["rounds"][-1]["id"]
-        with self.assertRaises(StoreError) as upload_locked:
-            self.store.delete_latest_working_copy(self.pid, uploaded_rid)
-        self.assertEqual(upload_locked.exception.code, "round_not_deletable")
-        self.assertEqual(len(self.store.get_project(self.pid)["rounds"]), 2)
+        deleted_upload = self.store.delete_latest_working_copy(self.pid, uploaded_rid)
+        self.assertEqual(len(deleted_upload["rounds"]), 1)
+        self.assertFalse(deleted_upload["rounds"][0]["editable"])
+        with self.assertRaises(StoreError) as baseline_again:
+            self.store.delete_latest_working_copy(self.pid, self.r0)
+        self.assertEqual(baseline_again.exception.code, "round_not_deletable")
+
+    def test_delete_latest_uploaded_revision_discards_its_edits_and_returns_to_previous(self):
+        backend = self.store.create_project(
+            "Discard Uploaded Pass",
+            {"main.tex": tex("\\section{Intro}\nOriginal baseline text.\n").encode("utf-8")},
+        )
+        pid, baseline_rid = backend["id"], backend["rounds"][0]["id"]
+        baseline_text = self.store.get_main_source(pid, baseline_rid)["text"]
+        first = self.store.add_revision(pid, {"main.tex": tex("\\section{Intro}\nFirst uploaded pass.\n").encode("utf-8")}, label="第一轮")
+        first_rid = first["rounds"][-1]["id"]
+        first_text = self.store.get_main_source(pid, first_rid)["text"]
+        first_edit = first_text.replace("First uploaded pass.", "First uploaded pass, then hand edited.")
+        self.assertTrue(self.store.save_main_source(pid, first_rid, first_edit)["ok"])
+        second = self.store.add_revision(pid, {"main.tex": tex("\\section{Intro}\nSecond uploaded pass.\n").encode("utf-8")}, label="第二轮")
+        second_rid = second["rounds"][-1]["id"]
+        second_text = self.store.get_main_source(pid, second_rid)["text"]
+        second_edit = second_text.replace("Second uploaded pass.", "Second uploaded pass, then hand edited.")
+        self.assertTrue(self.store.save_main_source(pid, second_rid, second_edit)["ok"])
+        project_dir = self.store._project_dir(pid)
+        discarded = self.store.delete_latest_working_copy(pid, second_rid)
+        self.assertEqual([r["id"] for r in discarded["rounds"]], [baseline_rid, first_rid])
+        self.assertEqual(discarded["rounds"][-1]["origin"], "upload")
+        self.assertTrue(discarded["rounds"][-1]["editable"])
+        self.assertEqual(self.store.get_main_source(pid, first_rid)["text"], first_edit)
+        self.assertEqual(self.store.get_main_source(pid, baseline_rid)["text"], baseline_text)
+        self.assertFalse((project_dir / "rounds" / second_rid).exists())
+        with self.assertRaises(StoreError) as gone:
+            self.store.get_main_source(pid, second_rid)
+        self.assertEqual(gone.exception.code, "round_not_found")
+        # Deleting the remaining uploaded round returns to the untouched baseline.
+        remaining = self.store.delete_latest_working_copy(pid, first_rid)
+        self.assertEqual(len(remaining["rounds"]), 1)
+        self.assertEqual(remaining["rounds"][0]["id"], baseline_rid)
+        self.assertFalse(remaining["rounds"][0]["editable"])
+        self.assertEqual(self.store.get_main_source(pid, baseline_rid)["text"], baseline_text)
 
     def test_project_folder_home_registry_and_revision_paths(self):
         home = self.tmp / "global-home"
